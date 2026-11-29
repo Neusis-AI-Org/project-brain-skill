@@ -1,0 +1,99 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Find the version to release
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          v=$(awk '{ sub(/\r$/, "") } /^## v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)/ { print $2; exit }' CHANGELOG.md)
+          if [ -z "$v" ]; then
+            echo "CHANGELOG.md has no version heading; nothing to release."
+            exit 0
+          fi
+          if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
+            if ! git merge-base --is-ancestor "refs/tags/$v^{commit}" "$GITHUB_SHA"; then
+              fail "Tag $v is not on main. Delete the tag or add a new version to CHANGELOG.md."
+            fi
+            if [ -n "$(git diff --no-renames --name-only "refs/tags/$v" "$GITHUB_SHA" -- skills/)" ]; then
+              fail "skills/ changed since $v, but CHANGELOG.md has no new version"
+            fi
+            echo "$v is already released."
+            exit 0
+          fi
+          drafts=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName')
+          if grep -qxF "$v" <<<"$drafts"; then
+            echo "A draft release for $v already exists. Publish it from the Releases page."
+            exit 0
+          fi
+          latest=$(git tag -l 'v[0-9]*' | sort -V | tail -1)
+          if [ -n "$latest" ] && [ "$(printf '%s\n' "$latest" "$v" | sort -V | tail -1)" != "$v" ]; then
+            fail "$v is lower than the latest tag, $latest, so it would replace it as the latest release"
+          fi
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+
+      - name: Validate with gh skill publish --dry-run
+        if: steps.version.outputs.version != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh skill publish --dry-run
+
+      - name: Build the zip and the notes
+        if: steps.version.outputs.version != ''
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          links=$(git ls-files -s skills | awk '$1 == "120000" { print $4 }')
+          if [ -n "$links" ]; then
+            echo "::error::Symlinks are not allowed under skills/: $links"
+            exit 1
+          fi
+          awk -v h="## $VERSION" '{ sub(/\r$/, "") } $0 == h || index($0, h " ") == 1 { f = 1; next } f && /^## / { exit } f' CHANGELOG.md >notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::The $VERSION section in CHANGELOG.md is empty"
+            exit 1
+          fi
+          (cd skills && zip -qrX ../project-brain.zip project-brain)
+          sha256sum project-brain.zip >project-brain.zip.sha256
+          unzip -l project-brain.zip
+          cat project-brain.zip.sha256
+
+      - name: Create the draft release
+        if: steps.version.outputs.version != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          url=$(gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md project-brain.zip project-brain.zip.sha256)
+          echo "Draft release $VERSION is ready: $url"
+          {
+            echo "## Draft release $VERSION is ready"
+            echo
+            echo "Open $url, check the notes and the zip, then click Publish release. Publishing creates the $VERSION tag, and gh skill install starts using it."
+          } >>"$GITHUB_STEP_SUMMARY"
