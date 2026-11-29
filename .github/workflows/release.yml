@@ -25,8 +25,6 @@ jobs:
       - name: Find the version to release
         id: version
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           v=$(awk '{ sub(/\r$/, "") } /^## v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)/ { print $2; exit }' CHANGELOG.md)
@@ -42,11 +40,6 @@ jobs:
               fail "skills/ changed since $v, but CHANGELOG.md has no new version"
             fi
             echo "$v is already released."
-            exit 0
-          fi
-          drafts=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft) | .tagName')
-          if grep -qxF "$v" <<<"$drafts"; then
-            echo "A draft release for $v already exists. Publish it from the Releases page."
             exit 0
           fi
           latest=$(git tag -l 'v[0-9]*' | sort -V | tail -1)
@@ -83,17 +76,13 @@ jobs:
           unzip -l project-brain.zip
           cat project-brain.zip.sha256
 
-      - name: Create the draft release
+      - name: Create the release
         if: steps.version.outputs.version != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          url=$(gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md project-brain.zip project-brain.zip.sha256)
-          echo "Draft release $VERSION is ready: $url"
-          {
-            echo "## Draft release $VERSION is ready"
-            echo
-            echo "Open $url, check the notes and the zip, then click Publish release. Publishing creates the $VERSION tag, and gh skill install starts using it."
-          } >>"$GITHUB_STEP_SUMMARY"
+          url=$(gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md --latest project-brain.zip project-brain.zip.sha256)
+          echo "Released $VERSION: $url"
+          echo "Released [$VERSION]($url). gh skill install now uses it." >>"$GITHUB_STEP_SUMMARY"
