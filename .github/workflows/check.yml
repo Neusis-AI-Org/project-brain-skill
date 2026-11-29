@@ -1,0 +1,186 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  skill:
+    name: skill (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PIN: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the gh version
+        shell: bash
+        run: |
+          gh --version
+          read -r major minor <<<"$(gh --version | sed -n -E '1s/^gh version ([0-9]+)\.([0-9]+).*/\1 \2/p')"
+          # gh skill install --agent universal writes ~/.agents/skills from 2.96 on.
+          if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 96 ]; }; then
+            echo "::error::gh $major.$minor is older than 2.96, which this skill's install command needs"
+            exit 1
+          fi
+
+      - name: Validate with gh skill publish --dry-run
+        shell: bash
+        run: gh skill publish --dry-run
+
+      - name: Check the layout
+        shell: bash
+        run: |
+          f=skills/project-brain/SKILL.md
+          if [ -e SKILL.md ]; then
+            echo "::error::SKILL.md belongs in skills/project-brain/, not the repository root"
+            exit 1
+          fi
+          if [ ! -f "$f" ]; then
+            echo "::error::$f is missing"
+            exit 1
+          fi
+          links=$(git ls-files -s skills | awk '$1 == "120000" { print $4 }')
+          if [ -n "$links" ]; then
+            echo "::error::Symlinks are not allowed under skills/: $links"
+            exit 1
+          fi
+          desc=$(awk '{ sub(/\r$/, "") } /^---[[:space:]]*$/ { n++; next } n == 1 && /^description:/ { sub(/^description:[[:space:]]*/, ""); print; exit }' "$f")
+          case "$desc" in
+            "" | ">"* | "|"*)
+              echo "::error::Keep the description in $f on a single line"
+              exit 1
+              ;;
+          esac
+          bytes=$(printf '%s' "$desc" | wc -c | tr -d ' ')
+          if [ "$bytes" -gt 1024 ]; then
+            echo "::error::The description is $bytes bytes; keep it at or under 1024 (gh counts bytes)"
+            exit 1
+          fi
+          echo "Description: $bytes bytes"
+
+      - name: Install from the checkout (bash)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          home=$(mktemp -d)
+          for agent in universal claude-code; do
+            HOME="$home" gh skill install . project-brain --from-local --agent "$agent" --scope user
+          done
+          for p in .agents/skills/project-brain/SKILL.md .agents/skills/project-brain/agents/openai.yaml .claude/skills/project-brain/SKILL.md; do
+            if [ ! -f "$home/$p" ]; then
+              echo "::error::Expected $p after the install"
+              exit 1
+            fi
+          done
+
+      - name: Install from GitHub with the documented command (bash)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          home=$(mktemp -d)
+          HOME="$home" gh skill install "$GITHUB_REPOSITORY" project-brain --agent universal --scope user --pin "$PIN"
+          if [ ! -f "$home/.agents/skills/project-brain/SKILL.md" ]; then
+            echo "::error::Expected .agents/skills/project-brain/SKILL.md after the install"
+            exit 1
+          fi
+
+      - name: Install from the checkout (PowerShell)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $skillHome = Join-Path $env:RUNNER_TEMP 'skill-home-pwsh'
+          New-Item -ItemType Directory -Force -Path $skillHome | Out-Null
+          $env:USERPROFILE = $skillHome
+          $env:HOME = $skillHome
+          foreach ($agent in 'universal', 'claude-code') {
+            gh skill install . project-brain --from-local --agent $agent --scope user
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          foreach ($p in '.agents\skills\project-brain\SKILL.md', '.agents\skills\project-brain\agents\openai.yaml', '.claude\skills\project-brain\SKILL.md') {
+            if (-not (Test-Path -LiteralPath (Join-Path $skillHome $p))) {
+              Write-Output "::error::Expected $p after the install"
+              exit 1
+            }
+          }
+
+      - name: Install from GitHub with the documented command (cmd)
+        if: runner.os == 'Windows'
+        shell: cmd # zizmor: ignore[misfeature] this step tests the documented command in cmd
+        run: |
+          set "USERPROFILE=%RUNNER_TEMP%\skill-home-cmd"
+          set "HOME=%RUNNER_TEMP%\skill-home-cmd"
+          mkdir "%USERPROFILE%"
+          gh skill install %GITHUB_REPOSITORY% project-brain --agent universal --scope user --pin %PIN%
+          if errorlevel 1 exit /b 1
+          if not exist "%USERPROFILE%\.agents\skills\project-brain\SKILL.md" (
+            echo ::error::Expected .agents\skills\project-brain\SKILL.md after the install
+            exit /b 1
+          )
+
+  version:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the CHANGELOG version
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          top() { awk '{ sub(/\r$/, "") } /^## v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)/ { print $2; exit }'; }
+          fail() { echo "::error::$1"; exit 1; }
+          changed=$(git diff --no-renames --name-only "$BASE_SHA" HEAD)
+          skills_changed=no
+          if grep -q '^skills/' <<<"$changed"; then skills_changed=yes; fi
+          v=$(top <CHANGELOG.md)
+          base_v=""
+          if git show "$BASE_SHA:CHANGELOG.md" >"$RUNNER_TEMP/base-changelog.md" 2>/dev/null; then
+            base_v=$(top <"$RUNNER_TEMP/base-changelog.md")
+          fi
+          if [ "$v" = "$base_v" ]; then
+            if [ "$skills_changed" = yes ]; then
+              fail "skills/ changed, so add a new version above ${base_v:-the existing ones} at the top of CHANGELOG.md"
+            fi
+            echo "No new version in this pull request."
+            exit 0
+          fi
+          if [ -z "$v" ]; then
+            fail "CHANGELOG.md needs a '## vX.Y.Z' heading at the top"
+          fi
+          if git rev-parse -q --verify "refs/tags/$v" >/dev/null; then
+            fail "$v is already tagged. Add a new version at the top of CHANGELOG.md."
+          fi
+          latest=$(git tag -l 'v[0-9]*' | sort -V | tail -1)
+          for prev in "$base_v" "$latest"; do
+            if [ -n "$prev" ] && [ "$(printf '%s\n' "$prev" "$v" | sort -V | tail -1)" != "$v" ]; then
+              fail "$v must be higher than $prev"
+            fi
+          done
+          awk -v h="## $v" '{ sub(/\r$/, "") } $0 == h || index($0, h " ") == 1 { f = 1; next } f && /^## / { exit } f' CHANGELOG.md >"$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            fail "The $v section in CHANGELOG.md is empty"
+          fi
+          echo "This pull request will be released as $v."
