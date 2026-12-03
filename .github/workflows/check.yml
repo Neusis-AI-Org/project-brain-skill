@@ -71,11 +71,73 @@ jobs:
               ;;
           esac
           bytes=$(printf '%s' "$desc" | wc -c | tr -d ' ')
-          if [ "$bytes" -gt 1024 ]; then
-            echo "::error::The description is $bytes bytes; keep it at or under 1024 (gh counts bytes)"
+          if [ "$bytes" -gt 500 ]; then
+            echo "::error::The description is $bytes bytes; keep it at or under 500 (gh counts bytes)"
             exit 1
           fi
           echo "Description: $bytes bytes"
+
+      - name: Lint the skill text
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # SKILL.md and references/*.md only; agents/openai.yaml may use a dollar sign.
+          # Command rules apply inside fenced code blocks and inline code spans, so
+          # prose that names a forbidden construct (for example "Never use single quotes") passes.
+          # Internal names: a host under neusis.ai other than docs.neusis.ai is flagged.
+          awk '
+            function bad(msg) {
+              printf "::error file=%s,line=%d::%s\n", lastfile, (fl ? fl : FNR), msg
+              failed = 1
+            }
+            function code(c, strict,    t) {
+              t = c
+              sub(/^[ \t]+/, "", t)
+              if (index(c, "\047")) bad("Single quote in a command; use double quotes")
+              if (index(c, "&&")) bad("Do not chain commands with &&; run one command per call")
+              if (index(c, "$(")) bad("Do not use command substitution")
+              if (match(c, /(^|[^A-Za-z0-9_-])mktemp([^A-Za-z0-9_-]|$)/)) bad("Do not use mktemp")
+              if (match(c, /(^|[^A-Za-z0-9_-])rm +(--?[A-Za-z]+ +)*(-[A-Za-z]*[rR]|--recursive)/)) bad("Do not use recursive rm")
+              if (match(c, /(^|[^A-Za-z0-9_-])zcat([^A-Za-z0-9_-]|$)/)) bad("Do not use zcat")
+              if (match(t, /^jq +/) || match(c, /[|;&(][ ]*jq( |$)/)) bad("Do not run a bare jq command; use gh --jq")
+              if (match(c, /gh +api.*[ "][/]repos([/" ]|$)/)) bad("Start gh api paths with repos/, not /repos/")
+              if (strict && index(c, "%")) bad("Do not put a percent sign in a command argument")
+              if (strict && index(c, "~")) bad("Do not put a tilde in a command argument")
+            }
+            function flush(   i) {
+              if (blockcmd) for (i = 1; i <= blockn; i++) { fl = blockno[i]; code(blocktext[i], 1) }
+              blockn = 0; blockcmd = 0; fl = 0
+            }
+            FNR == 1 { flush(); fence = 0 }
+            {
+              lastfile = FILENAME
+              sub(/\r$/, "")
+              line = $0
+              if (index(line, "$")) bad("Do not use a dollar sign; a slash invocation can template it")
+              low = tolower(line)
+              rest = low
+              while (match(rest, /[a-z0-9.-]+[.]neusis[.]ai/)) {
+                host = substr(rest, RSTART, RLENGTH)
+                sub(/^.*[.][.]/, "", host)
+                sub(/^[.-]+/, "", host)
+                if (host != "docs.neusis.ai") bad("Internal host name " host)
+                rest = substr(rest, RSTART + RLENGTH)
+              }
+              if (line ~ /^[ \t]*(```|~~~)/) { fence = !fence; if (!fence) flush(); next }
+              if (fence) {
+                # A fenced block is checked as commands when a line in it starts with a command word.
+                blockn++; blocktext[blockn] = line; blockno[blockn] = FNR
+                if (line ~ /^[ \t]*(gh|git|jq|rm|mktemp|zcat|curl|echo|cat) /) blockcmd = 1
+                next
+              }
+              n = split(line, parts, "`")
+              for (i = 2; i < n; i += 2) {
+                code(parts[i], parts[i] ~ /^(gh|git) /)
+              }
+            }
+            END { flush(); exit failed }
+          ' skills/project-brain/SKILL.md skills/project-brain/references/*.md
+          echo "Skill text lint passed"
 
       - name: Install from the checkout (bash)
         if: runner.os != 'Windows'
@@ -85,12 +147,23 @@ jobs:
           for agent in universal claude-code; do
             HOME="$home" gh skill install . project-brain --from-local --agent "$agent" --scope user
           done
-          for p in .agents/skills/project-brain/SKILL.md .agents/skills/project-brain/agents/openai.yaml .claude/skills/project-brain/SKILL.md; do
-            if [ ! -f "$home/$p" ]; then
-              echo "::error::Expected $p after the install"
-              exit 1
-            fi
+          files=$(git -c core.quotePath=false ls-files skills/project-brain | sed "s#^skills/project-brain/##")
+          if [ -z "$files" ]; then
+            echo "::error::git ls-files lists nothing under skills/project-brain"
+            exit 1
+          fi
+          missing=0
+          for root in .agents .claude; do
+            while IFS= read -r rel; do
+              if [ ! -f "$home/$root/skills/project-brain/$rel" ]; then
+                echo "::error::Expected $root/skills/project-brain/$rel after the install"
+                missing=1
+              fi
+            done <<<"$files"
           done
+          if [ "$missing" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Install from GitHub with the documented command (bash)
         if: runner.os != 'Windows'
@@ -98,8 +171,19 @@ jobs:
         run: |
           home=$(mktemp -d)
           HOME="$home" gh skill install "$GITHUB_REPOSITORY" project-brain --agent universal --scope user --pin "$PIN"
-          if [ ! -f "$home/.agents/skills/project-brain/SKILL.md" ]; then
-            echo "::error::Expected .agents/skills/project-brain/SKILL.md after the install"
+          files=$(git -c core.quotePath=false ls-files skills/project-brain | sed "s#^skills/project-brain/##")
+          if [ -z "$files" ]; then
+            echo "::error::git ls-files lists nothing under skills/project-brain"
+            exit 1
+          fi
+          missing=0
+          while IFS= read -r rel; do
+            if [ ! -f "$home/.agents/skills/project-brain/$rel" ]; then
+              echo "::error::Expected .agents/skills/project-brain/$rel after the install"
+              missing=1
+            fi
+          done <<<"$files"
+          if [ "$missing" -ne 0 ]; then
             exit 1
           fi
 
@@ -115,26 +199,52 @@ jobs:
             gh skill install . project-brain --from-local --agent $agent --scope user
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          foreach ($p in '.agents\skills\project-brain\SKILL.md', '.agents\skills\project-brain\agents\openai.yaml', '.claude\skills\project-brain\SKILL.md') {
-            if (-not (Test-Path -LiteralPath (Join-Path $skillHome $p))) {
-              Write-Output "::error::Expected $p after the install"
-              exit 1
+          $files = @(git -c core.quotePath=false ls-files skills/project-brain)
+          if ($LASTEXITCODE -ne 0 -or $files.Count -eq 0) {
+            Write-Output "::error::git ls-files lists nothing under skills/project-brain"
+            exit 1
+          }
+          $missing = $false
+          foreach ($root in '.agents', '.claude') {
+            foreach ($f in $files) {
+              $rel = $f.Substring('skills/project-brain/'.Length) -replace '/', '\'
+              $p = "$root\skills\project-brain\$rel"
+              if (-not (Test-Path -LiteralPath (Join-Path $skillHome $p))) {
+                Write-Output "::error::Expected $p after the install"
+                $missing = $true
+              }
             }
           }
+          if ($missing) { exit 1 }
 
       - name: Install from GitHub with the documented command (cmd)
         if: runner.os == 'Windows'
         shell: cmd # zizmor: ignore[misfeature] this step tests the documented command in cmd
         run: |
+          setlocal EnableDelayedExpansion
           set "USERPROFILE=%RUNNER_TEMP%\skill-home-cmd"
           set "HOME=%RUNNER_TEMP%\skill-home-cmd"
           mkdir "%USERPROFILE%"
           gh skill install %GITHUB_REPOSITORY% project-brain --agent universal --scope user --pin %PIN%
           if errorlevel 1 exit /b 1
-          if not exist "%USERPROFILE%\.agents\skills\project-brain\SKILL.md" (
-            echo ::error::Expected .agents\skills\project-brain\SKILL.md after the install
+          set "missing=0"
+          set "count=0"
+          rem In a for /f command, = must be escaped as ^= or cmd splits the argument there.
+          for /f "delims=" %%f in ('git -c core.quotePath^=false ls-files skills/project-brain') do (
+            set /a count+=1
+            set "rel=%%f"
+            set "rel=!rel:skills/project-brain/=!"
+            set "rel=!rel:/=\!"
+            if not exist "%USERPROFILE%\.agents\skills\project-brain\!rel!" (
+              echo ::error::Expected .agents\skills\project-brain\!rel! after the install
+              set "missing=1"
+            )
+          )
+          if "!count!"=="0" (
+            echo ::error::git ls-files lists nothing under skills/project-brain
             exit /b 1
           )
+          if "!missing!"=="1" exit /b 1
 
   version:
     if: github.event_name == 'pull_request'
@@ -184,3 +294,4 @@ jobs:
             fail "The $v section in CHANGELOG.md is empty"
           fi
           echo "This pull request will be released as $v."
+
