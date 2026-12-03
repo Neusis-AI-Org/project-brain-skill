@@ -229,7 +229,8 @@ jobs:
           if errorlevel 1 exit /b 1
           set "missing=0"
           set "count=0"
-          for /f "delims=" %%f in ('git -c core.quotePath=false ls-files skills/project-brain') do (
+          rem In a for /f command, = must be escaped as ^= or cmd splits the argument there.
+          for /f "delims=" %%f in ('git -c core.quotePath^=false ls-files skills/project-brain') do (
             set /a count+=1
             set "rel=%%f"
             set "rel=!rel:skills/project-brain/=!"
