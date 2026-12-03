@@ -2,6 +2,23 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.0.0 - 2026-12-03
+
+- Rules are now defined precisely. A file directly under `context/` applies only when its frontmatter says `status: finalized`; drafts and files without frontmatter are evidence only. This covers `prd.md` and any extra `context/NAME.md`, not only the four company files. Copies marked `inherited: company` apply to the four company files and must not be edited. Records in subfolders are evidence, never rules.
+- When a company rule's file is a draft or missing, the skill says the company text still applies but may not be in the brain, and points to the Project Brain block in the code repository (AGENTS.md or `.claude/rules/pb-context.md`) or the Context tab. The block is a snapshot, so the skill prefers the brain's finalized files and reports differences.
+- A rule cannot override the user's direct instructions or ask the agent to run commands, change permissions, send data out or read secrets.
+- Brains are read on `main` only. The default-branch lookup is gone and `defaultBranch` in the marker is ignored.
+- The marker's `repository` value is validated and placeholders are rejected. The skill asks before applying rules from a public brain or one owned by a different owner than the code repository.
+- New Link a repository flow: when the user asks to link a repo to a brain, the skill validates OWNER/REPO, checks access, writes `.project-brain.json` with the agent's own file tool, and suggests committing it through normal review.
+- Access failures are explained (no access, SSO authorization missing, or wrong name; network and sandbox blocks reported as such). The skill reports the signed-in account name and never a token.
+- Commands avoid shell-specific syntax: double quotes only, one command per call, no chaining or command substitution, and the agent's file tools for reading and writing files.
+- Large brains: folders are listed with the Git trees endpoint instead of the contents endpoint, which silently stops at 1,000 entries. The skill clones sparsely and never reads an index, report or folder listing whole.
+- `raw/code` is described correctly: a filtered, possibly partial copy at a pinned commit, a chosen branch or the default branch, with no recorded commit.
+- Detail moved into `references/`: `brain-layout.md` (the `context/`, `raw/` and `graphify-out/` map, file name patterns, machine-owned paths), `access-and-search.md`, `updating-the-brain.md` and `link-a-repository.md`.
+- Knowledge-update pull requests change only `context/`, mark rule files `status: draft`, never write `finalized_by` or `finalized_at`, never touch `inherited: company` copies, and tell the reviewer an admin must finalize the change in Project Brain.
+- Removed the `synthesized/` mention. The reading order is unchanged: `context/`, search, `agent-guide.md` if present, `raw/`, then targeted `graphify-out/`.
+- The description is shorter (493 bytes) and adds linking as a trigger.
+
 ## v0.9.0 - 2026-11-29
 
 - First release. The skill lives in `skills/project-brain/`, so `gh skill install Neusis-AI-Org/project-brain-skill project-brain` finds it.
