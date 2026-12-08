@@ -2,6 +2,13 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.1.0 - 2026-12-08
+
+- The record of the work is now read second, right after the rules. When the task is a ticket or issue, or work that one describes, the skill finds that record first: by its key or number, or by searching its folder's `README.md` index for the request's own words. It reads the record whole before searching more widely. If nothing matches, there may be no record, and the skill goes on.
+- A Jira ticket moved to another project can keep the file name it was first mirrored under. The skill looks a key up in the index, where the current key is and the row links the file, rather than trusting a file name.
+- `references/access-and-search.md` shows how to search an index and print its matching rows.
+- A guide that names any other starting point, not only the wiki index, no longer changes the order.
+
 ## v1.0.0 - 2026-12-03
 
 - Rules are now defined precisely. A file directly under `context/` applies only when its frontmatter says `status: finalized`; drafts and files without frontmatter are evidence only. This covers `prd.md` and any extra `context/NAME.md`, not only the four company files. Copies marked `inherited: company` apply to the four company files and must not be edited. Records in subfolders are evidence, never rules.
