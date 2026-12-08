@@ -58,6 +58,14 @@ git -C "SCRATCH/pb-REPO-SHA7" -c core.quotePath=false grep -l -i -F -e "TERM" --
 
 TERM is literal text. Repeat `-e "TERM"` for more terms. Read each match with your file tool. To find a Jira ticket, Confluence page or issue by title, search the README.md index in its folder instead of listing the folder.
 
+To find the record for a request without a key, search the index itself for the request's own words, without `-l`, so the matching rows print: each row has the title, the source id and a link to the file. Add the folder to the checkout first.
+
+```
+git -C "SCRATCH/pb-REPO-SHA7" grep -i -F -e "TERM" -- raw/jira/tickets/README.md
+```
+
+If too many rows match, the words are too common: narrow with a rarer word, `--and -e "TERM2"`.
+
 ## Large folders without a clone
 
 List with the tree endpoint, one folder at a time. Count first:
