@@ -2,6 +2,10 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.1.1 - 2026-12-11
+
+- A mirrored Jira ticket can now end with a `## Comments` section, oldest first, one heading per comment with its author and UTC time. Older brains may have no such section, so a ticket without one can still have comments in Jira. Confluence pages and GitHub issues still carry no comments.
+
 ## v1.1.0 - 2026-12-08
 
 - The record of the work is now read second, right after the rules. When the task is a ticket or issue, or work that one describes, the skill finds that record first: by its key or number, or by searching its folder's `README.md` index for the request's own words. It reads the record whole before searching more widely. If nothing matches, there may be no record, and the skill goes on.
