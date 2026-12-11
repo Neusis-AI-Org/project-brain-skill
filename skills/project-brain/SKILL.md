@@ -72,7 +72,7 @@ The commands to read one file and list one folder (one level, with sizes) are in
 5. Records under `raw/` that the search found, as supporting detail.
 6. `graphify-out/`, only for an architecture or cross-cutting overview, or when the search finds nothing: search `wiki/` and `GRAPH_REPORT.md` and open only the matching page or section.
 
-Prefer human-written decisions over generated summaries; note conflicts. `raw/` copies can lag, keep items deleted at the source, and omit comments and attachments, so a missing record is not proof. `raw/code/` is a filtered, possibly partial copy with no recorded commit: in the source repository itself, trust the working tree. Brains can be large: never read an index, report, README table or folder listing whole; search and open the matches. Open `references/brain-layout.md` before searching `raw/` or `graphify-out/`, or naming a new file.
+Prefer human-written decisions over generated summaries; note conflicts. `raw/` copies can lag, keep items deleted at the source, and omit attachments and most comments, so a missing record is not proof. `raw/code/` is a filtered, possibly partial copy with no recorded commit: in the source repository itself, trust the working tree. Brains can be large: never read an index, report, README table or folder listing whole; search and open the matches. Open `references/brain-layout.md` before searching `raw/` or `graphify-out/`, or naming a new file.
 
 ## Answer and act
 
