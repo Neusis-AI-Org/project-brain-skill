@@ -2,6 +2,12 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.2.0 - 2026-12-12
+
+- The record of the work is now read first, before the rules. When the task is a ticket or issue, or work that one describes, the skill finds that record before anything else in the brain: by its key or number, or by searching its folder's `README.md` index for the request's own words as literal text, never words it guessed. Step 1 now shows that search, the same command `references/access-and-search.md` gives. The skill reads the record whole, comments included. The rules are still read before the first code change or review.
+- Why: on a benchmark of OpenMRS tickets given by title alone, v1.1.x read every rule file first and found its own ticket late or never. On four tasks it had lost, v1.1.1's text solved 3 of 8 runs; with the record first and the search shown, 8 of 12, and 8 of the 12 runs had read their ticket within four tool calls. With the same order but the search left to the reference, 3 of 12: agents did not open the reference, so the command belongs in the step.
+- A guide that names the ticket as the starting point now agrees with the skill; one that names another starting point still does not change the order.
+
 ## v1.1.1 - 2026-12-11
 
 - A mirrored Jira ticket can now end with a `## Comments` section, oldest first, one heading per comment with its author and UTC time. Older brains may have no such section, so a ticket without one can still have comments in Jira. Confluence pages and GitHub issues still carry no comments.
