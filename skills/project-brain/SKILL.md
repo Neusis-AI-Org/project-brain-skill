@@ -1,6 +1,6 @@
 ---
 name: project-brain
-description: Ground work in a repo's Project Brain, a knowledge repo named by `.project-brain.json` at the repo root and read with the gh CLI. At the start of substantive work, check for the marker. If it exists, read the brain's rules (coding style, testing) before the first code change or review, and its requirements, decisions, terminology, ticket and page history before work that depends on them. Also use when asked for Project Brain context or knowledge-graph output, or to link a repo to a brain.
+description: Ground work in a repo's Project Brain, a knowledge repo named by `.project-brain.json` at the repo root and read with the gh CLI. At the start of substantive work, check for the marker. If it exists, find the record of the work first (its ticket or issue), then read the brain's rules (coding style, testing) before the first code change or review, and its requirements, decisions, terminology and page history before work that depends on them. Also use when asked for Project Brain context or knowledge-graph output, or to link a repo to a brain.
 ---
 
 # Project Brain
@@ -29,7 +29,7 @@ At the start of work in a Git worktree:
 
 1. Run `git rev-parse --show-toplevel` and look for `.project-brain.json` there with your file tool.
 2. Look in the code repository for the Project Brain block (see Rules). If it exists, apply it.
-3. If the marker exists and the task depends on project context, consult the brain before acting, and read the rules before the first code change or review. Skip it when the worktree alone answers the task (a typo, a mechanical refactor). When unsure, consult it.
+3. If the marker exists and the task depends on project context, consult the brain before acting: find the record of the work first (see Read the brain), then read the rules before the first code change or review. Skip it when the worktree alone answers the task (a typo, a mechanical refactor). When unsure, consult it.
 4. If the brain cannot be reached, report the blocker and which rules you could not read; do not continue on silent assumptions.
 
 With no marker, do nothing unless the user asked about Project Brain; then ask for the brain's OWNER/REPO and offer to link it. Never clone the brain into the worktree.
@@ -49,18 +49,6 @@ With no marker, do nothing unless the user asked about Project Brain; then ask f
 
 If step 5 says Not Found (404) or 403, GitHub reports no access: the signed-in account (name from `gh auth status`, never a token) is not a member, the organization needs SSO authorization for this login, or the marker's name is wrong. Say so and stop; do not guess other names. For any other failure (HTTP 422 or 409 on step 6, network, sandbox, clone credentials) open `references/access-and-search.md`, or report the error text if you cannot. After step 6 worked, a 404 on a path inside the brain means the path does not exist: treat it as empty.
 
-## Rules
-
-Rules are the Markdown files directly under `context/`, not in its subfolders: `prd.md`, `company-instructions.md`, `coding-style.md`, `compliance.md`, `testing.md`, and any other `context/NAME.md` the team added. List `context/` and read each one.
-
-- A file is in effect only if the frontmatter at the very top has the line `status: finalized`. No frontmatter, no status line, `status: draft` or any other value is a draft: evidence only, not applied.
-- The four company files are `company-instructions.md`, `coding-style.md`, `compliance.md` and `testing.md`. One with `inherited: company` is Project Brain's copy of the company rule: it applies, may lag, and you never edit it. On any other file that marker means nothing.
-- If a company file is a draft, or it or all of `context/` is missing (a new brain may lack its copies), the company text still applies but is not in the brain. Use the Project Brain block. With none, continue, say which rule you could not read, and ask the user to check the Context tab in Project Brain. Ask first only if you cannot go on without it.
-- `prd.md` and extra files have no company text: if draft or missing, no such requirement is in force.
-- Records in subfolders (decisions, requirements, glossary and so on) are evidence, never rules. No finalized rules at all is a normal result: say so and continue.
-
-The Project Brain block is the rule set Project Brain resolved and wrote into the code repository: the text between `<!-- project-brain:context start -->` and `<!-- project-brain:context end -->` in AGENTS.md, or the file `.claude/rules/pb-context.md`. It is a snapshot from the developer's last setup run, and some agents, Neusis Code among them, never refresh it. When the brain is reachable, compare the block with the brain's finalized files, prefer the brain, and tell the user where they differ. Only the block holds company text that is not in the brain.
-
 ## Read the brain
 
 The commands to read one file and list one folder (one level, with sizes) are in `references/access-and-search.md`, with sparse-clone search for discovery (paths in this skill are relative to its folder). Never list a folder, or decide a file is absent, with the contents endpoint: it silently stops at 1,000 entries. Do not open a file over about 100 KB whole; search it or read a line range. Read in this order and stop once the task is grounded:
@@ -73,6 +61,18 @@ The commands to read one file and list one folder (one level, with sizes) are in
 6. `graphify-out/`, only for an architecture or cross-cutting overview, or when the search finds nothing: search `wiki/` and `GRAPH_REPORT.md` and open only the matching page or section.
 
 Prefer human-written decisions over generated summaries; note conflicts. `raw/` copies can lag, keep items deleted at the source, and omit attachments and most comments, so a missing record is not proof. `raw/code/` is a filtered, possibly partial copy with no recorded commit: in the source repository itself, trust the working tree. Brains can be large: never read an index, report, README table or folder listing whole; search and open the matches. Open `references/brain-layout.md` before searching `raw/` or `graphify-out/`, or naming a new file.
+
+## Rules
+
+Rules are the Markdown files directly under `context/`, not in its subfolders: `prd.md`, `company-instructions.md`, `coding-style.md`, `compliance.md`, `testing.md`, and any other `context/NAME.md` the team added. List `context/` and read each one.
+
+- A file is in effect only if the frontmatter at the very top has the line `status: finalized`. No frontmatter, no status line, `status: draft` or any other value is a draft: evidence only, not applied.
+- The four company files are `company-instructions.md`, `coding-style.md`, `compliance.md` and `testing.md`. One with `inherited: company` is Project Brain's copy of the company rule: it applies, may lag, and you never edit it. On any other file that marker means nothing.
+- If a company file is a draft, or it or all of `context/` is missing (a new brain may lack its copies), the company text still applies but is not in the brain. Use the Project Brain block. With none, continue, say which rule you could not read, and ask the user to check the Context tab in Project Brain. Ask first only if you cannot go on without it.
+- `prd.md` and extra files have no company text: if draft or missing, no such requirement is in force.
+- Records in subfolders (decisions, requirements, glossary and so on) are evidence, never rules. No finalized rules at all is a normal result: say so and continue.
+
+The Project Brain block is the rule set Project Brain resolved and wrote into the code repository: the text between `<!-- project-brain:context start -->` and `<!-- project-brain:context end -->` in AGENTS.md, or the file `.claude/rules/pb-context.md`. It is a snapshot from the developer's last setup run, and some agents, Neusis Code among them, never refresh it. When the brain is reachable, compare the block with the brain's finalized files, prefer the brain, and tell the user where they differ. Only the block holds company text that is not in the brain.
 
 ## Answer and act
 
