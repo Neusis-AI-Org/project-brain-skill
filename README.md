@@ -41,3 +41,7 @@ To link a repository to a brain, ask your agent: "Use the project-brain skill to
 ## Releases
 
 Every merge to `main` that changes `skills/` publishes a release, with its notes from [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+Apache License 2.0. Copyright 2026 Neusis AI GmbH. See [LICENSE](LICENSE). Each release carries the same text as `LICENSE.txt` in the skill folder.
