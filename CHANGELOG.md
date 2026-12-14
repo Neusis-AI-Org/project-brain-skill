@@ -2,6 +2,10 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.2.1 - 2026-12-14
+
+- The skill is now licensed under the Apache License 2.0, copyright Neusis AI GmbH. `LICENSE.txt` in the skill folder carries the license text, so every install and every copy of the skill has it. The skill's instructions are unchanged.
+
 ## v1.2.0 - 2026-12-13
 
 - A rule to keep changes small, or to one ticket, no longer trims the work. The skill does all that the record of the work asks, including each place its description or suggested fix says to change or check, and keeps only unrelated work out. The record's suggested fix is part of the task, not only the request's words.
