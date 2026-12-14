@@ -1,6 +1,6 @@
 ---
 name: project-brain
-description: Ground work in a repo's Project Brain, a knowledge repo named by `.project-brain.json` at the repo root and read with the gh CLI. At the start of substantive work, check for the marker. If it exists, find the record of the work first (its ticket or issue), then read the brain's rules (coding style, testing) before the first code change or review, and its requirements, decisions, terminology and page history before work that depends on them. Also use when asked for Project Brain context or knowledge-graph output, or to link a repo to a brain.
+description: Ground work in a repo's Project Brain, a knowledge repo named by `.project-brain.json` at the repo root and read with the gh CLI. At the start of substantive work, check for the marker. If it exists, find the work's ticket or issue first, then read the brain's rules before the first code change or review, and its requirements, decisions, terminology and page history before work that depends on them. Also use for Project Brain context or knowledge-graph output, or to link a repo to a brain.
 ---
 
 # Project Brain
