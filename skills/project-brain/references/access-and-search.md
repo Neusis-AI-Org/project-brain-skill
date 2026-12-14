@@ -40,8 +40,10 @@ Sparse cone mode needs git 2.35 or newer (check `git --version`). On older git, 
 gh repo clone OWNER/REPO "SCRATCH/pb-REPO-SHA7" -- --depth 1 --branch main --filter=blob:none --sparse -c core.longpaths=true
 ```
 
+Then check out the folders you need first: for the record of the work, its index folder, such as `raw/jira/tickets`, and `context` for the rules, in one call.
+
 ```
-git -C "SCRATCH/pb-REPO-SHA7" sparse-checkout set --cone context
+git -C "SCRATCH/pb-REPO-SHA7" sparse-checkout set --cone raw/jira/tickets context
 ```
 
 `main` may have moved since the commit lookup, so cite what `git -C "SCRATCH/pb-REPO-SHA7" rev-parse HEAD` prints. The checkout holds only the folders you added, plus the root files. Add a folder when the task needs it, one at a time, for example:

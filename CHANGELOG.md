@@ -2,6 +2,14 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.2.0 - 2026-12-13
+
+- A rule to keep changes small, or to one ticket, no longer trims the work. The skill does all that the record of the work asks, including each place its description or suggested fix says to change or check, and keeps only unrelated work out. The record's suggested fix is part of the task, not only the request's words.
+- The record of the work is now read first, before the rules. When the task is a ticket or issue, or work that one describes, the skill finds that record before anything else in the brain: by its key or number, or by searching its folder's `README.md` index for the request's own words as literal text, never words it guessed. Step 1 shows that search and the sparse clone, with the record's folder and `context` checked out in one call, so the rules are read from the same clone with the file tools instead of one `gh api` call a file. The skill reads the record whole, comments included. The rules are still read before the first code change or review.
+- The sign-in is no longer checked on its own. If `gh` is missing, or a `gh` call fails with exit code 4 or HTTP 401, the skill asks the user to install `gh` or run `gh auth login`, and stops.
+- Why: on a benchmark of OpenMRS tickets given by title alone, through the `gh` route, v1.1.0 read every rule file first and reached its own ticket at call 12 to 25, or never. Every brain's default company rule says to keep changes small and focused on one ticket, and runs that read a ticket's suggested fix skipped its second call site to keep the change to one ticket. On the four tasks v1.1.0 lost worst, it solved 6 of 12 runs; this version solved 9 of 12, and 10 of 12 with the rule change alone. Connectors given the same tickets solved 11 of 12. This version reads the ticket at call 11 to 15.
+- A guide that names the ticket as the starting point now agrees with the skill; one that names another starting point still does not change the order.
+
 ## v1.1.1 - 2026-12-11
 
 - A mirrored Jira ticket can now end with a `## Comments` section, oldest first, one heading per comment with its author and UTC time. Older brains may have no such section, so a ticket without one can still have comments in Jira. Confluence pages and GitHub issues still carry no comments.
