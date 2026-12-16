@@ -4,7 +4,7 @@ The `project-brain` agent skill lets a coding agent read a team's Project Brain.
 
 ## Requirements
 
-- GitHub CLI 2.96 or newer (`gh --version`), signed in with `gh auth login`.
+- GitHub CLI 2.106 or newer (`gh --version`), signed in with `gh auth login`. Version 2.106 fixed two `gh skill` security problems: `gh skill update` could install a skill from another repository that reused the skill's name, and `gh skill install` could print terminal control characters taken from remote skill text.
 - Read access to the brain repository.
 
 ## Install
@@ -26,8 +26,10 @@ Both commands install the latest release and work unchanged in bash, zsh, PowerS
 ## Update
 
 ```
-gh skill update --all
+gh skill update project-brain
 ```
+
+This updates only this skill, and asks before it changes anything.
 
 ## Use
 
