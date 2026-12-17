@@ -14,7 +14,7 @@ Nothing outside `context/` carries rules.
 
 ## context/
 
-Rules sit directly in `context/` (see Rules in SKILL.md). Records sit in subfolders, and none has a rule status:
+Rules sit directly in `context/` (see Rules in full-workflow.md). Records sit in subfolders, and none has a rule status:
 
 | Folder | Holds | File name |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Reading, errors, searching and large brains
 
-Follow the command rules in SKILL.md (one command per call, double quotes only, no single quotes). SHA is the 40-character commit from SKILL.md step 6.
+Follow the command rules in full-workflow.md (one command per call, double quotes only, no single quotes). SHA is the 40-character commit from full-workflow.md, Resolve the brain, step 6, or the commit the reader printed: if a lookup printed one, it is the only revision for this task.
 
 ## Read and list
 
@@ -60,13 +60,13 @@ git -C "SCRATCH/pb-REPO-SHA7" -c core.quotePath=false grep -l -i -F -e "TERM" --
 
 TERM is literal text. Repeat `-e "TERM"` for more terms. Read each match with your file tool. To find a Jira ticket, Confluence page or issue by title, search the README.md index in its folder instead of listing the folder.
 
-To find the record for a request without a key, search the index itself for the request's own words, without `-l`, so the matching rows print: each row has the title, the source id and a link to the file. Add the folder to the checkout first.
+To find the record for a request without a key, search the index for the request's complete title first, matched literally, without `-l`, so the matching row prints: it has the title, the source id and a link to the file. Add the folder to the checkout first.
 
 ```
-git -C "SCRATCH/pb-REPO-SHA7" grep -i -F -e "TERM" -- raw/jira/tickets/README.md
+git -C "SCRATCH/pb-REPO-SHA7" grep -i -F -e "| [TITLE](" -- raw/jira/tickets/README.md
 ```
 
-If too many rows match, the words are too common: narrow with a rarer word, `--and -e "TERM2"`.
+If exactly one row matches, open its file and check its source id and title. If none does, try the request's longest distinctive run of words; if many do, narrow with a rarer word, `--and -e "TERM2"`, and show at most five rows. Never choose a row only because it is newest.
 
 ## Large folders without a clone
 
