@@ -4,7 +4,7 @@ Follow the command rules in SKILL.md (one command per call, double quotes only, 
 
 ## Read and list
 
-Read one known file (works up to 100 MB, unlike a listing). Check its size in the folder listing first: read a file over about 100 KB from a clone, in a line range with your file tool, not with this command.
+Read one known file (works up to 100 MB, unlike a listing). If a listing you already have shows it is over about 100 KB, read it from a clone in a line range with your file tool instead. Do not list a folder only to learn a size.
 
 ```
 gh api "repos/OWNER/REPO/contents/PATH?ref=SHA" -H "Accept: application/vnd.github.raw+json"
@@ -18,16 +18,16 @@ gh api "repos/OWNER/REPO/git/trees/SHA:context" --jq ".tree[] | [.type, .size, .
 
 Never list a folder with the contents endpoint: it lists at most 1,000 entries and does not say it stopped.
 
-A folder under `raw/` or `graphify-out/` can hold thousands of entries. Count them before you list it:
+A folder under `raw/` or `graphify-out/` can hold thousands of entries. Count them before you list it. FOLDER is its path in the brain, such as a folder of a code mirror under `raw/code/`:
 
 ```
-gh api "repos/OWNER/REPO/git/trees/SHA:raw/jira/tickets" --jq ".tree | length"
+gh api "repos/OWNER/REPO/git/trees/SHA:FOLDER" --jq ".tree | length"
 ```
 
 Over about 100 entries, list a slice, and page on to the next 100 only if you need to:
 
 ```
-gh api "repos/OWNER/REPO/git/trees/SHA:raw/confluence/spaces" --jq ".tree[:100][] | [.type, .size, .path]"
+gh api "repos/OWNER/REPO/git/trees/SHA:FOLDER" --jq ".tree[:100][] | [.type, .size, .path]"
 ```
 
 A folder with subfolders: list it, then only the subfolder you need. A flat folder of records, such as `raw/jira/tickets`, needs no listing: open `KEY.md` directly, or search its `README.md` index.
@@ -74,7 +74,7 @@ git -C "SCRATCH/pb-REPO-SHA7" -c core.quotePath=false grep -l -i -F -e "TERM" --
 
 TERM is literal text. Repeat `-e "TERM"` for more terms. Read each match with your file tool. To find a Jira ticket, Confluence page or issue by title, search the README.md index in its folder instead of listing the folder.
 
-`-l` prints file names only, or nothing with exit code 1 when nothing matches; exit code 1 is not an error here, it means no match. Search for a rare term (a key, an identifier, a class name or a whole phrase), not a common word, and limit the path to the folder you need, such as `-- context` or `-- raw/confluence`: in a folder of thousands of records a common word lists thousands of files, so search that folder's `README.md` index instead. If more than about 20 files match, narrow the path or add a rarer term; do not read them all.
+`-l` prints file names only, or nothing with exit code 1 when nothing matches; exit code 1 is not an error here, it means no match. Search for a rare term (a key, an identifier, a class name or a whole phrase), not a common word, and limit the path to the folder you need, such as `-- context` or `-- raw/confluence`: in a folder of thousands of records a common word lists thousands of files, so search that folder's `README.md` index instead. If more than about 20 files match, narrow the path, or add a rarer term with `--all-match` so that only files holding every term are listed (repeated `-e` alone lists files holding any of them); do not read them all.
 
 To find the record for a request without a key, search the index itself for the request's own words, without `-l`, so the matching rows print: each row has the title, the source id and a link to the file. Add the folder to the checkout first. Search for the whole title or a phrase of three or more words, which usually prints a row or two:
 
@@ -92,7 +92,7 @@ It prints `raw/jira/tickets/README.md:COUNT`, or nothing with exit code 1 when n
 
 ## Pages about a ticket
 
-Do this only when the ticket or the task points at documentation, a design or a decision, or the user asks. Add the Confluence folder to the clone, or only `raw/confluence/spaces/SPACE` when you know the space; even on a large brain this takes seconds. With no clone yet, clone first (above) and put `raw/confluence` in the `sparse-checkout set` call. A brain with no Confluence folder adds nothing, and the search then finds nothing.
+Do this only when the ticket or the task points at documentation, a design or a decision, or the user asks. Add only `raw/confluence/spaces/SPACE` when you know the space, and the whole Confluence folder otherwise: on the blobless clone, adding a folder downloads every page in it. With no clone yet, clone first (above) and put that folder in the `sparse-checkout set` call. A brain with no Confluence folder adds nothing, and the search then finds nothing.
 
 ```
 git -C "SCRATCH/pb-REPO-SHA7" sparse-checkout add raw/confluence
@@ -104,7 +104,13 @@ List the pages that name the key as a whole word, so that `PROJ-12` does not mat
 git -C "SCRATCH/pb-REPO-SHA7" grep -l -w -F -e "KEY" -- raw/confluence
 ```
 
-No output with exit code 1 means no page names the key; that is not an error. If more than about 20 pages match, narrow the path to `raw/confluence/spaces/SPACE` or add a rarer term with `--and -e "TERM"`. Open only the pages whose title or space fits the ticket. In older brains a key appears in a page only where someone typed it in the text; newer brains also keep the keys of embedded Jira macros. Either way, no match is not proof that no page exists.
+No output with exit code 1 means no page names the key; that is not an error. If more than about 20 pages match, narrow the path to `raw/confluence/spaces/SPACE`, or list only the pages that also hold a rarer term anywhere in them (`--and` would need both on one line):
+
+```
+git -C "SCRATCH/pb-REPO-SHA7" grep -l -w -F --all-match -e "KEY" -e "TERM" -- raw/confluence
+```
+
+Open only the pages whose title or space fits the ticket. In older brains a key appears in a page only where someone typed it in the text; newer brains also keep the keys of embedded Jira macros. Either way, no match is not proof that no page exists.
 
 ## Large folders without a clone
 
