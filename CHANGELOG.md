@@ -2,6 +2,13 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.3.0 - 2026-12-17
+
+- `SKILL.md` now says what a `raw/` copy leaves out: attachment files, edit history, Jira comments that are restricted, internal or older than the newest 100, GitHub issue comments, and, in older brains, Confluence comments. It no longer says "most comments".
+- `references/brain-layout.md` lists what a Jira ticket file does not carry (attachments, history, sprints, custom fields and remote links), and says that newer brains also carry the parent, linked issues, subtasks, versions, components and resolution of a ticket, and the embedded Jira keys, link targets, path, comments and attachment names of a Confluence page. Older brains may not have them.
+- A new step looks for Confluence pages that name a ticket's key, only when the ticket or the task points at documentation, a design or a decision, or the user asks. It adds the Confluence folder to the clone and searches it for the key as a whole word.
+- Searches that could print many lines now have a limit that needs no pipe. An index search uses the whole title or a phrase of three or more words, and counts the rows with `-c` first for a shorter term. A file search uses a rare term and a narrow path, and `--all-match` to add a term, which keeps only the files that hold every term. A large folder is counted before it is listed, and then listed in slices. Each `-c` and `-l` search says that exit code 1 means no match.
+
 ## v1.2.2 - 2026-12-15
 
 - `references/brain-layout.md` no longer says lockfiles and dependency and build folders are never copied into `raw/code/`. They are left out by default, but a project's settings can include them. Binaries, secret files and very large files are still never copied.
