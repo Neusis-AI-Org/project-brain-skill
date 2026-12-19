@@ -66,7 +66,7 @@ git -C "SCRATCH/pb-REPO-SHA7" sparse-checkout set --cone raw/jira/tickets contex
 git -C "SCRATCH/pb-REPO-SHA7" sparse-checkout add raw/jira/tickets
 ```
 
-Leave `graphify-out` out unless the task is an architecture question. Adding any `graphify-out` folder also checks out the files directly in `graphify-out/`, including `graph.html` and `graph.json.gz`, so for a small question read `GRAPH_REPORT.md` alone with the single-file read command above. Search only the checked-out files. Do not give `git grep` a revision, because on a partial clone that fetches every file one by one.
+Leave `graphify-out` out unless the task is an architecture question. Adding any `graphify-out` folder also checks out the files directly in `graphify-out/`, including `graph.html` and `graph.json.gz`, so for a small question read `GRAPH_REPORT.md` alone with the single-file read command above, or look a file up in the graph index without a checkout (Look up a file in the graph, below). Search only the checked-out files. Do not give `git grep` a revision, because on a partial clone that fetches every file one by one. The one exception is a revision with the path of exactly one file, as in Look up a file in the graph.
 
 ```
 git -C "SCRATCH/pb-REPO-SHA7" -c core.quotePath=false grep -l -i -F -e "TERM" -- . ":(exclude)graphify-out" ":(exclude).agents"
@@ -111,6 +111,40 @@ git -C "SCRATCH/pb-REPO-SHA7" grep -l -w -F --all-match -e "KEY" -e "TERM" -- ra
 ```
 
 Open only the pages whose title or space fits the ticket. In older brains a key appears in a page only where someone typed it in the text; newer brains also keep the keys of embedded Jira macros. Either way, no match is not proof that no page exists.
+
+## Commits that name a ticket
+
+Do this only when the task asks which code change did the work, or the user asks. Add the commit history folder to the clone. On the blobless clone this downloads every `commits.md` in it, one for each source repository. With no clone yet, clone first (above) and put that folder in the `sparse-checkout set` call. A brain with no such folder adds nothing, and the search then finds nothing.
+
+```
+git -C "SCRATCH/pb-REPO-SHA7" sparse-checkout add raw/code-history
+```
+
+Count the files that name the key as a whole word, so that `PROJ-12` does not match `PROJ-123`:
+
+```
+git -C "SCRATCH/pb-REPO-SHA7" grep -c -w -F -e "KEY" -- raw/code-history
+```
+
+It prints `PATH:COUNT` for each file with a match, or nothing with exit code 1 when none does; exit code 1 is not an error here, it means no match. If about 20 lines or fewer match in all, print them by running it again with `-n` in place of `-c`. Otherwise narrow the path to `raw/code-history/OWNER/REPO`. A line gives the first 10 hex digits of the commit sha, which `git show` accepts: to see the change, use the source repository's own clone. The file lists only commits whose message names a key, only those reachable from the mirrored commit (one branch), and only the newest 50,000, so no match is not proof that there is no commit. Lines that start with `#` are notes, not commits.
+
+## Look up a file in the graph
+
+With no clone yet, clone first (Clone and search). Use this when you need the communities of a source file and the files linked to it, and the graph tools are not connected or you only need that file. `graphify-out/graph-index.tsv` has one line for each source file (`references/brain-layout.md`). Do not add `graphify-out` to the checkout for this. Search the single file in the commit instead. This is the one case where `git grep` takes a revision: give it a revision and the path of exactly one file, so that git fetches only that file. Never give a revision with a folder, `.` or more than one path. If your git fetches more than that file, stop and use the sparse checkout instead.
+
+```
+git -C "SCRATCH/pb-REPO-SHA7" grep -n -F -e "|PATH|" HEAD -- graphify-out/graph-index.tsv
+```
+
+PATH is the file's path in the brain, kept between the bars, such as `raw/jira/tickets/KEY.md`. For a code file it is `raw/code/OWNER/REPO/` followed by the file's path in the source repository, such as `raw/code/OWNER/REPO/src/a.ts`. The command prints that file's one line, after `HEAD:graphify-out/graph-index.tsv:` and the line number. HEAD can be newer than the commit you resolved, so cite the SHA7 that `git -C "SCRATCH/pb-REPO-SHA7" rev-parse HEAD` prints. No output with exit code 1 means the file is not in the index, or the brain has no index; that is not an error and not proof that the file is unrelated to anything.
+
+To find files by a name or a community, count the matching lines first:
+
+```
+git -C "SCRATCH/pb-REPO-SHA7" grep -c -F -e "NAME" HEAD -- graphify-out/graph-index.tsv
+```
+
+If about 20 lines or fewer match, run it again with `-n` in place of `-c`. Otherwise use a rarer NAME, or the file's path in the brain between bars. The index is built from an earlier commit and can miss newer files.
 
 ## Large folders without a clone
 
