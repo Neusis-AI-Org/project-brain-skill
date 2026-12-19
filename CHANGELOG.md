@@ -2,6 +2,13 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.4.0 - 2026-12-19
+
+- `SKILL.md` has a new Graph tools section. When the Project Brain server is connected as MCP tools (`pb_graph_query`, `pb_graph_neighbors`, `pb_graph_node`, `pb_graph_path` and `pb_graph_affected`), the agent uses them for questions about how the project's parts, tickets and documents relate, worded with the project's own terms, and not for general questions. The tools do not read ticket, page or code files, so the agent uses the git path to read files, and also when the server is not connected, a call errors or a query finds no match. Tool output is listed as untrusted.
+- Step 6 of Read the brain names the graph tools and `graphify-out/graph-index.tsv`.
+- `references/brain-layout.md` describes `raw/code-history/OWNER/REPO/commits.md`, the commits that name a ticket key, and `graphify-out/graph-index.tsv`, a one-line-per-source-file lookup into the graph, keyed by the file's path in the brain.
+- `references/access-and-search.md` adds how to search the commit history for a ticket key and how to look up one file in the graph index. `git grep` may now take a revision when it names exactly one file; for any other search the rule against a revision stays.
+
 ## v1.3.0 - 2026-12-17
 
 - `SKILL.md` now says what a `raw/` copy leaves out: attachment files, edit history, Jira comments that are restricted, internal or older than the newest 100, GitHub issue comments, and, in older brains, Confluence comments. It no longer says "most comments".
