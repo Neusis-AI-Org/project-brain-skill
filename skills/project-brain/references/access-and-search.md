@@ -1,6 +1,6 @@
 # Reading, errors, searching and large brains
 
-Follow the command rules in SKILL.md (one command per call, double quotes only, no single quotes). SHA is the 40-character commit from SKILL.md step 6.
+Follow the command rules in full-workflow.md (one command per call, double quotes only, no single quotes). SHA is the 40-character commit from full-workflow.md, Resolve the brain, step 6, or the commit the reader printed: if a lookup printed one, it is the only revision for this task.
 
 ## Read and list
 

@@ -28,7 +28,7 @@ If the user asks to change `agent-guide.md` or its Team Notes, do not; tell them
 
 ## Steps
 
-1. Resolve the brain as in SKILL.md, including the public-brain and owner check. Look at `viewerPermission` from `gh repo view`. Only WRITE, MAINTAIN and ADMIN can push a branch. For READ or TRIAGE, tell the user they cannot push to this brain, give them the proposed text instead, and stop.
+1. Resolve the brain as in full-workflow.md, including the public-brain and owner check. Look at `viewerPermission` from `gh repo view`. Only WRITE, MAINTAIN and ADMIN can push a branch. For READ or TRIAGE, tell the user they cannot push to this brain, give them the proposed text instead, and stop.
 2. Clone it as in `access-and-search.md` and look at the neighbouring files so you match their style. Create a branch:
 
    ```
