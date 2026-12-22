@@ -1,0 +1,142 @@
+"""Tests of skills/project-brain/scripts/pb_open.py. No network: gh is a stand-in over a local repository.
+
+    python3 -m unittest discover -s tests
+"""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "project-brain" / "scripts" / "pb_open.py"
+spec = importlib.util.spec_from_file_location("pb_open", SCRIPT)
+P = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(P)
+
+INDEX = """| Title | Source ID | Status | Updated |
+|-------|-----------|--------|---------|
+| [Voiding a visit 'deletes' the provider (core)](ABC-1.md) | ABC-1 | Closed | 2026-01-01 |
+| [Pipes \\| in a title](ABC-2.md) | ABC-2 | Closed | 2026-01-01 |
+| [Old work (archived)](ABC-3.md) | ABC-3 | Closed | 2026-01-01 |
+| [Same title](ABC-4.md) | ABC-4 | Closed | 2026-01-01 |
+| [Same title](ABC-5.md) | ABC-5 | Closed | 2026-01-01 |
+| [Outside](../outside.md) | ABC-6 | Closed | 2026-01-01 |
+| [Moved](ABC-7-old.md) | ABC-7 | Closed | 2026-01-01 |
+"""
+
+
+class Find(unittest.TestCase):
+    def check(self, query, *files):
+        self.assertEqual([r[1] for r in P.find(INDEX, query)], list(files))
+
+    def test_by_key_or_exact_title_only(self):
+        self.check("ABC-1", "ABC-1.md")
+        self.check("ABC-7", "ABC-7-old.md")                                   # a moved ticket keeps its old file name
+        self.check("voiding a visit \"deletes\" the provider (Core)", "ABC-1.md")
+        self.check("Pipes | in a title", "ABC-2.md")
+        self.check("Old work", "ABC-3.md")
+        self.check("Same title", "ABC-4.md", "ABC-5.md")
+        self.check("Voiding a visit")                                         # part of a title is no match
+        self.check("ABC-6")                                                   # a link out of the folder
+        self.check("!!!")
+
+
+class Rules(unittest.TestCase):
+    def test_in_effect(self):
+        for name, head, want in (("prd.md", "status: finalized", True), ("prd.md", "status: draft", False),
+                                 ("testing.md", "inherited: company", True), ("extra.md", "inherited: company", False)):
+            with self.subTest(name=name, head=head):
+                self.assertEqual(P.in_effect(name, f"---\ntitle: x\n{head}\n---\n\n# X\n"), want)
+        self.assertFalse(P.in_effect("prd.md", "# X\n\nstatus: finalized\n"))
+
+
+class Marker(unittest.TestCase):
+    def check(self, text):
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / ".project-brain.json").write_text(text)
+            return P.marker(Path(t))
+
+    def test_valid_and_refused(self):
+        self.assertEqual(self.check('{"repository": "acme/shop-brain"}'), "acme/shop-brain")
+        for bad in ('{"repository": "owner/project-brain-repo"}', '{"repository": "a/.."}', '{"repository": "a/b/c"}',
+                    '{"repository": "a b/c"}', '{"repository": "a/b", "repository": "c/d"}', '{"repository": 1}', "{}",
+                    "[]", "not json"):
+            with self.subTest(bad=bad), self.assertRaises(P.Stop):
+                self.check(bad)
+
+
+class WholeCall(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if os.name == "nt" else tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.dir = Path(t.name)
+        files = {"raw/jira/tickets/README.md": INDEX, "raw/jira/tickets/ABC-1.md": "the ticket's text",
+                 "context/testing.md": "---\ninherited: company\n---\nrun the tests",
+                 "context/prd.md": "---\nstatus: draft\n---\nnot yet", "raw/code/big.txt": "code"}
+        self.brain, self.code = self.dir / "brain", self.dir / "code"
+        for path, text in files.items():
+            (self.brain / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.brain / path).write_text(text)
+        self.code.mkdir()
+        (self.code / ".project-brain.json").write_text('{"repository": "acme/shop-brain"}')
+        self.git(self.brain, "init", "-q", "-b", "main")
+        self.git(self.brain, "add", ".")
+        self.git(self.brain, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "brain")
+        self.git(self.code, "init", "-q")
+        self.git(self.code, "remote", "add", "origin", "https://github.com/Acme/shop.git")
+        self.sha = self.git(self.brain, "rev-parse", "HEAD")
+
+    @staticmethod
+    def git(where, *args):
+        return subprocess.run(("git", "-C", str(where)) + args, check=True, capture_output=True, text=True).stdout.strip()
+
+    def call(self, query, private=True):
+        real, calls = P.run, []
+
+        def run(*a, **k):
+            calls.append(a)
+            if a[:3] == ("gh", "repo", "view"):
+                return json.dumps({"nameWithOwner": "acme/shop-brain", "isPrivate": private})
+            if a[:2] == ("gh", "api"):
+                return self.sha
+            if a[:3] == ("gh", "repo", "clone"):
+                return real("git", "clone", *a[6:], self.brain.as_uri(), a[4])
+            if a == ("git", "rev-parse", "--show-toplevel"):
+                return str(self.code)
+            return real(*a, **k)
+
+        out = io.StringIO()
+        with mock.patch.object(P, "run", run), mock.patch.object(tempfile, "gettempdir", lambda: str(self.dir)), \
+                contextlib.redirect_stdout(out):
+            P.main(query)
+        return out.getvalue(), calls
+
+    def test_prints_the_ticket_and_the_rules_and_reuses_the_clone(self):
+        out, _ = self.call("ABC-1")
+        self.assertIn(f"Project Brain: acme/shop-brain@{self.sha[:7]}", out)
+        self.assertIn("trust: ok", out)
+        self.assertIn("the ticket's text", out)
+        self.assertIn("run the tests", out)
+        self.assertIn("context/prd.md: a draft", out)
+        self.assertNotIn("not yet", out)
+        self.assertFalse((self.dir / f"pb-shop-brain-{self.sha[:7]}" / "raw" / "code").exists())
+        again, calls = self.call("ABC-1")
+        self.assertEqual(again, out)
+        self.assertNotIn(("gh", "repo", "clone"), [c[:3] for c in calls])
+
+    def test_no_match_still_prints_the_rules(self):
+        out, _ = self.call("Something else")
+        self.assertIn("ticket: 0 match", out)
+        self.assertIn("run the tests", out)
+
+    def test_a_public_brain_asks_first(self):
+        self.assertIn("trust: ask the user", self.call("ABC-1", private=False)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
