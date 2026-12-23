@@ -2,6 +2,10 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.5.0 - 2026-12-22
+
+- `SKILL.md` has a new Start here section, and the skill carries its first script, `scripts/pb_open.py`. In one call it validates the marker, checks access and owner, resolves `main`, clones the tickets and rules, opens the ticket by its key or finds it by its exact title, and prints the ticket and every rule in effect. The agent made about ten calls for this before. A key inside a title is not taken as the work's ticket; the script lists it as a candidate. With the graph tools connected, the agent still makes this call first, because the tools do not read ticket or rule text. It needs Python 3.8 or later and only the standard library. Without Python, or in a case the script does not handle, the agent follows the same steps as before.
+
 ## v1.4.0 - 2026-12-19
 
 - `SKILL.md` has a new Graph tools section. When the Project Brain server is connected as MCP tools (`pb_graph_query`, `pb_graph_neighbors`, `pb_graph_node`, `pb_graph_path` and `pb_graph_affected`), the agent uses them for questions about how the project's parts, tickets and documents relate, worded with the project's own terms, and not for general questions. The tools do not read ticket, page or code files, so the agent uses the git path to read files, and also when the server is not connected, a call errors or a query finds no match. Tool output is listed as untrusted.
