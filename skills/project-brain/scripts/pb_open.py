@@ -169,7 +169,8 @@ def main(query):
         hits = find(text, query)
     if len(hits) == 1:
         f = tickets / hits[0][1]
-        show(f"{TICKETS}/{f.name}", f.read_text(encoding="utf-8", errors="replace"), "the record of the work")
+        show(f"{TICKETS}/{f.name}", f.read_text(encoding="utf-8", errors="replace"),
+             f"the brain's copy of the ticket at {sha[:7]}; it can lag the live ticket")
     else:
         print(f"\nticket: {len(hits)} match in {TICKETS}/README.md. Search that index in the clone, as Read the brain, "
               "step 1, says")

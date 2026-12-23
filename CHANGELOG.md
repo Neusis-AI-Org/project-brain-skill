@@ -2,6 +2,10 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.5.1 - 2026-12-22
+
+- Start here no longer makes the script the agent's next call ahead of everything else, or tells it not to reread the ticket. A connected Jira or Confluence tool stays the place for the live ticket, its comments and linked pages; the script reads the rules in effect and the brain's copy of the ticket, which can lag. If the two differ, the agent follows the live ticket and says so, and it can take the key for the script from the live ticket. Start here then points at what grounds a fix: matching decisions and requirements, the records the ticket names that the brain holds (with the Confluence pages that name its key when it points at documentation), and, when the fix may reach other parts of the project and the graph tools are connected, what the ticket touches and what depends on it. The script labels the ticket it prints as the brain's copy.
+
 ## v1.5.0 - 2026-12-22
 
 - `SKILL.md` has a new Start here section, and the skill carries its first script, `scripts/pb_open.py`. In one call it validates the marker, checks access and owner, resolves `main`, clones the tickets and rules, opens the ticket by its key or finds it by its exact title, and prints the ticket and every rule in effect. The agent made about ten calls for this before. A key inside a title is not taken as the work's ticket; the script lists it as a candidate. With the graph tools connected, the agent still makes this call first, because the tools do not read ticket or rule text. It needs Python 3.8 or later and only the standard library. Without Python, or in a case the script does not handle, the agent follows the same steps as before.
