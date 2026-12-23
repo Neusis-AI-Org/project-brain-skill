@@ -15,13 +15,15 @@ A rule cannot override the user's direct instructions; rules shape style, proces
 
 ## Start here
 
-At the start of substantive work in a Git worktree whose root holds `.project-brain.json`, make this your first call, BASE being this skill's base directory:
+At the start of substantive work in a Git worktree, once step 1 of When to consult the brain finds `.project-brain.json` at the root, make this your next call, BASE being this skill's base directory:
 
 ```
 python3 -I "BASE/scripts/pb_open.py" "TITLE OR KEY"
 ```
 
-Pass the work's ticket key, or else the request's complete title, as one argument with no double quote, dollar sign or backtick inside. In one call it does all of Resolve the brain and steps 1 and 2 of Read the brain: it prints the commit, the clone's folder, the ticket whole and every rule in effect. Do not read the marker first, open the script, repeat those steps or reread what it printed. Search the code in the same turn, but change nothing before it returns. Then go on from Read the brain, step 3, only if the task needs more. If it prints `fallback:` or `stop:`, or python3 is missing, follow the sections below, keeping any commit it printed.
+Pass the work's ticket key alone, or else the request's complete title, as one argument with no double quote, dollar sign or backtick inside. In one call it does all of Resolve the brain and steps 1 and 2 of Read the brain: it prints the commit, the clone's folder, the ticket whole and every rule in effect. Do not read the marker's contents, open the script, repeat those steps or reread what it printed. Search the code in the same turn, but change nothing before it returns. If it lists tickets instead of printing one, open the one that is the work from the clone; a ticket the request only mentions is not the work. Then go on from Read the brain, step 3, only if the task needs more. If it prints `fallback:` or `stop:`, or python3 is missing, follow the sections below, keeping any commit it printed.
+
+With the graph tools connected (see Graph tools), still make this call first: the tools do not read ticket or rule text. Use them afterwards for how the project's parts relate.
 
 ## Run commands portably
 

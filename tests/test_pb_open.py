@@ -36,14 +36,22 @@ class Find(unittest.TestCase):
 
     def test_by_key_or_exact_title_only(self):
         self.check("ABC-1", "ABC-1.md")
+        self.check(" ABC-1 ", "ABC-1.md")
         self.check("ABC-7", "ABC-7-old.md")                                   # a moved ticket keeps its old file name
         self.check("voiding a visit \"deletes\" the provider (Core)", "ABC-1.md")
         self.check("Pipes | in a title", "ABC-2.md")
         self.check("Old work", "ABC-3.md")
         self.check("Same title", "ABC-4.md", "ABC-5.md")
         self.check("Voiding a visit")                                         # part of a title is no match
+        self.check("Fix regression from ABC-1")                               # a key inside a title is not the work
         self.check("ABC-6")                                                   # a link out of the folder
         self.check("!!!")
+
+    def test_keys_in_a_title_are_candidates_only(self):
+        self.assertEqual([r[1] for r in P.named(INDEX, "Fix regression from ABC-1")], ["ABC-1.md"])
+        self.assertEqual([r[1] for r in P.named(INDEX, "ABC-2 and ABC-6 again")], ["ABC-2.md"])
+        self.assertEqual(P.named(INDEX, "ABC-1"), [])
+        self.assertEqual(P.named(INDEX, "no key here"), [])
 
 
 class Rules(unittest.TestCase):
@@ -76,6 +84,7 @@ class WholeCall(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.dir = Path(t.name)
         files = {"raw/jira/tickets/README.md": INDEX, "raw/jira/tickets/ABC-1.md": "the ticket's text",
+                 "raw/jira/tickets/ABC-8.md": "a ticket the index has no row for",
                  "context/testing.md": "---\ninherited: company\n---\nrun the tests",
                  "context/prd.md": "---\nstatus: draft\n---\nnot yet", "raw/code/big.txt": "code"}
         self.brain, self.code = self.dir / "brain", self.dir / "code"
@@ -95,12 +104,14 @@ class WholeCall(unittest.TestCase):
     def git(where, *args):
         return subprocess.run(("git", "-C", str(where)) + args, check=True, capture_output=True, text=True).stdout.strip()
 
-    def call(self, query, private=True):
+    def call(self, query, private=True, view_error=""):
         real, calls = P.run, []
 
         def run(*a, **k):
             calls.append(a)
             if a[:3] == ("gh", "repo", "view"):
+                if view_error:
+                    raise P.Stop("fallback", "gh repo view acme/shop-brain exit 1: failed", view_error)
                 return json.dumps({"nameWithOwner": "acme/shop-brain", "isPrivate": private})
             if a[:2] == ("gh", "api"):
                 return self.sha
@@ -135,7 +146,33 @@ class WholeCall(unittest.TestCase):
         self.assertIn("run the tests", out)
 
     def test_a_public_brain_asks_first(self):
-        self.assertIn("trust: ask the user", self.call("ABC-1", private=False)[0])
+        out = self.call("ABC-1", private=False)[0]
+        self.assertIn("trust: the brain is public. Ask the user before applying any rule below", out)
+
+    def test_a_key_opens_its_file_without_an_index_row(self):
+        out, _ = self.call("ABC-8")
+        self.assertIn("raw/jira/tickets/ABC-8.md (the record of the work)", out)
+        self.assertIn("a ticket the index has no row for", out)
+
+    def test_a_key_inside_a_title_is_listed_not_opened(self):
+        out, _ = self.call("Fix regression from ABC-1")
+        self.assertIn("ticket: 0 match", out)
+        self.assertIn("Tickets the request names, which may not be the work itself:\n- ABC-1:", out)
+        self.assertNotIn("the ticket's text", out)
+        self.assertIn("run the tests", out)
+
+    def test_no_access_stops_without_guessing(self):
+        for err in ("GraphQL: Could not resolve to a Repository with the name 'acme/shop-brain'. (repository)",
+                    "HTTP 403: Resource protected by organization SAML enforcement."):
+            with self.subTest(err=err), self.assertRaises(P.Stop) as e:
+                self.call("ABC-1", view_error=err)
+            self.assertEqual(e.exception.kind, "stop")
+            self.assertIn("GitHub reports no access to acme/shop-brain", str(e.exception))
+
+    def test_other_view_failures_fall_back(self):
+        with self.assertRaises(P.Stop) as e:
+            self.call("ABC-1", view_error="error connecting to api.github.com")
+        self.assertEqual(e.exception.kind, "fallback")
 
 
 if __name__ == "__main__":
