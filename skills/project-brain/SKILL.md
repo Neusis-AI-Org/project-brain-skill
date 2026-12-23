@@ -15,15 +15,17 @@ A rule cannot override the user's direct instructions; rules shape style, proces
 
 ## Start here
 
-At the start of substantive work in a Git worktree, once step 1 of When to consult the brain finds `.project-brain.json` at the root, make this your next call, BASE being this skill's base directory:
+When step 1 of When to consult the brain finds `.project-brain.json` at the root and the task depends on project context, one script call reads what the brain holds for the work, BASE being this skill's base directory:
 
 ```
 python3 -I "BASE/scripts/pb_open.py" "TITLE OR KEY"
 ```
 
-Pass the work's ticket key alone, or else the request's complete title, as one argument with no double quote, dollar sign or backtick inside. In one call it does all of Resolve the brain and steps 1 and 2 of Read the brain: it prints the commit, the clone's folder, the ticket whole and every rule in effect. Do not read the marker's contents, open the script, repeat those steps or reread what it printed. Search the code in the same turn, but change nothing before it returns. If it lists tickets instead of printing one, open the one that is the work from the clone; a ticket the request only mentions is not the work. Then go on from Read the brain, step 3, only if the task needs more. If it prints `fallback:` or `stop:`, or python3 is missing, follow the sections below, keeping any commit it printed.
+Pass the work's ticket key alone (take it from the live ticket if you read one), or else the request's complete title, as one argument with no double quote, dollar sign or backtick inside. In one call it does Resolve the brain and steps 1 and 2 of Read the brain: it prints the commit, the clone's folder, the brain's copy of the ticket and every rule in effect. Do not do those steps again by hand or open the script. Search the code in the same turn, but change nothing before it returns. If it lists tickets instead of printing one, open the one that is the work from the clone; a ticket the request only mentions is not the work. If it prints `fallback:` or `stop:`, or python3 is missing, follow the sections below, keeping any commit it printed.
 
-With the graph tools connected (see Graph tools), still make this call first: the tools do not read ticket or rule text. Use them afterwards for how the project's parts relate.
+The brain's copy of a ticket can lag and leaves some comments out (see Read the brain). If a Jira or Confluence tool is connected, keep using it as usual for the live ticket, its comments and the pages it links; the script does not replace it. If the live ticket and the brain's copy differ, follow the live ticket and say so. The brain also holds the rules in effect and Project Brain's own decision and requirement records, and shows how the work relates to the rest of the project.
+
+To ground a fix, go on from Read the brain, step 3, as far as the task needs: the decisions and requirements that match the ticket's terms, the records it names that the brain holds, including the Confluence pages that name its key if it points at documentation (`references/access-and-search.md`, Pages about a ticket), and, when the fix may reach other parts of the project and the graph tools are connected (see Graph tools), what the ticket touches and what depends on it, for example `pb_graph_query` with the ticket key, then `pb_graph_affected` or `pb_graph_neighbors` on a node it shows. The graph tools do not read ticket or rule text, so use them for these relation questions after the script has printed the ticket and the rules.
 
 ## Run commands portably
 

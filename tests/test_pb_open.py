@@ -151,7 +151,8 @@ class WholeCall(unittest.TestCase):
 
     def test_a_key_opens_its_file_without_an_index_row(self):
         out, _ = self.call("ABC-8")
-        self.assertIn("raw/jira/tickets/ABC-8.md (the record of the work)", out)
+        self.assertIn(f"raw/jira/tickets/ABC-8.md (the brain's copy of the ticket at {self.sha[:7]}; it can lag the live ticket)",
+              out)
         self.assertIn("a ticket the index has no row for", out)
 
     def test_a_key_inside_a_title_is_listed_not_opened(self):
