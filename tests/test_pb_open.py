@@ -104,6 +104,59 @@ class Marker(unittest.TestCase):
                 self.check(bad)
 
 
+class Related(unittest.TestCase):
+    """The records closest to the work, found by their words: the ticket names none of them."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.brain = Path(t.name)
+        self.put("raw/jira/tickets/ABC-1.md", "Refund button charges the card twice",
+                 "Pressing the refund button twice charges the card again. Make refunds safe.")
+        for i in range(20):
+            self.put(f"raw/jira/tickets/ABC-{100 + i}.md", f"Unrelated chore {i}", f"Move the build runner number {i} to another rack.")
+
+    def put(self, path, title, text, head=""):
+        f = self.brain / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(f'---\ntitle: "{title}"\nstatus: current\nupdated_at: "2026-02-03T00:00:00Z"\n{head}---\n\n{text}\n')
+
+    def out(self):
+        t = (self.brain / "raw/jira/tickets/ABC-1.md").read_text()
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            P.related(self.brain, "Refund button charges the card twice", P.body(t), "raw/jira/tickets/ABC-1.md")
+        return o.getvalue()
+
+    def test_a_decision_the_ticket_does_not_name_is_printed_whole(self):
+        self.put("raw/confluence/spaces/S/page-7.md", "Refund button and repeated refunds", "A repeated refund that charges the card again answers 409.")
+        self.put("raw/confluence/spaces/S/README.md", "Refund button card", "an index is not a record")
+        self.put("context/product/decisions/2026-01-01-refund.md", "Refund the card that was charged", "A refund goes to the card charged.")
+        out = self.out()
+        self.assertIn("-- raw/confluence/spaces/S/page-7.md (current, 2026-02-03) --\nA repeated refund that charges", out)
+        self.assertIn("context/product/decisions/2026-01-01-refund.md", out)           # Project Brain's own records count too
+        self.assertNotIn("an index is not", out)
+        self.assertNotIn("Make refunds safe", out)                             # the work's own ticket is not repeated
+
+    def test_an_earlier_ticket_is_printed_only_when_it_settles_something(self):
+        self.put("raw/jira/tickets/ABC-2.md", "Refund button on the card page", "**Status:** Resolved\n\nThe refund button is grey.")
+        self.put("raw/jira/tickets/ABC-3.md", "Refund button charges", "We agreed: a second refund on the card is refused.")
+        out = self.out()
+        self.assertIn("- raw/jira/tickets/ABC-2.md: Refund button on the card page", out)
+        self.assertIn("We agreed: a second refund", out)
+
+    def test_a_long_or_distant_record_is_a_title_only(self):
+        self.put("raw/confluence/spaces/S/page-8.md", "Refund button and the card", "refund card button " * 1000)
+        out = self.out()
+        self.assertIn("- raw/confluence/spaces/S/page-8.md: Refund button and the card (current, 2026-02-03)", out)
+        self.assertLess(len(out), 1000)
+
+    def test_nothing_shared_prints_nothing(self):
+        for f in (self.brain / "raw/jira/tickets").glob("ABC-1??.md"):
+            f.unlink()
+        self.assertEqual(self.out(), "")
+
+
 class WholeCall(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if os.name == "nt" else tempfile.TemporaryDirectory()
@@ -165,6 +218,13 @@ class WholeCall(unittest.TestCase):
         again, calls = self.call("ABC-1")
         self.assertEqual(again, out)
         self.assertNotIn(("gh", "repo", "clone"), [c[:3] for c in calls])
+
+    def test_a_failed_search_keeps_the_ticket_and_the_rules(self):
+        with mock.patch.object(P, "related", side_effect=ValueError("x")):
+            out, _ = self.call("ABC-1")
+        self.assertIn("related records: not searched (ValueError)", out)
+        self.assertIn("the ticket's text", out)
+        self.assertIn("run the tests", out)
 
     def test_no_match_still_prints_the_rules(self):
         out, _ = self.call("Something else")
