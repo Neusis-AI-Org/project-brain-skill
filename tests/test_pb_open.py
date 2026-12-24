@@ -47,6 +47,15 @@ class Find(unittest.TestCase):
         self.check("ABC-6")                                                   # a link out of the folder
         self.check("!!!")
 
+    def test_a_reworded_title_is_near(self):
+        near = lambda q: [(round(s, 2), r[1]) for s, r in P.near(INDEX, q)]
+        self.assertEqual(near("Voiding a visit deletes the provider"), [(0.92, "ABC-1.md")])
+        self.assertEqual(near("Voiding a visit removes the provider (core)"), [(0.86, "ABC-1.md")])
+        self.assertEqual(near("Voiding a visit"), [(0.6, "ABC-1.md")])            # close enough to list, not to open
+        self.assertEqual(near("Nothing like it"), [])
+        self.assertEqual(near("ABC-1"), [])
+        self.assertEqual(near("!!!"), [])
+
     def test_keys_in_a_title_are_candidates_only(self):
         self.assertEqual([r[1] for r in P.named(INDEX, "Fix regression from ABC-1")], ["ABC-1.md"])
         self.assertEqual([r[1] for r in P.named(INDEX, "ABC-2 and ABC-6 again")], ["ABC-2.md"])
@@ -144,6 +153,18 @@ class WholeCall(unittest.TestCase):
         out, _ = self.call("Something else")
         self.assertIn("ticket: 0 match", out)
         self.assertIn("run the tests", out)
+
+    def test_the_one_near_title_is_opened_and_marked(self):
+        out, _ = self.call("Voiding a visit removes the provider (core)")
+        self.assertIn("no ticket has this exact title; this is the closest, so check that it is the work", out)
+        self.assertIn("the ticket's text", out)
+        self.assertNotIn("no ticket has this exact title", self.call("Voiding a visit deletes the provider (core)")[0])
+
+    def test_a_title_less_near_is_listed_not_opened(self):
+        out, _ = self.call("Voiding a visit")
+        self.assertIn("ticket: 0 match", out)
+        self.assertIn("Closest titles, which may not be the work:\n- ABC-1:", out)
+        self.assertNotIn("the ticket's text", out)
 
     def test_a_public_brain_asks_first(self):
         out = self.call("ABC-1", private=False)[0]

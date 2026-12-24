@@ -2,6 +2,10 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.5.2 - 2026-12-23
+
+- `scripts/pb_open.py` finds a ticket whose title was reworded on the way. Agents tidy titles: they correct a typo or drop a suffix in parentheses, and the exact-title lookup then found nothing, so some went on without the ticket. When no title matches exactly, the script now opens the one title that shares at least 80 % of its words and says that it is only the closest; otherwise it lists up to five close titles. An exact title and a key work as before. Start here asks for the title word for word, typos included, and for a search of the index when nothing is found.
+
 ## v1.5.1 - 2026-12-22
 
 - Start here no longer makes the script the agent's next call ahead of everything else, or tells it not to reread the ticket. A connected Jira or Confluence tool stays the place for the live ticket, its comments and linked pages; the script reads the rules in effect and the brain's copy of the ticket, which can lag. If the two differ, the agent follows the live ticket and says so, and it can take the key for the script from the live ticket. Start here then points at what grounds a fix: matching decisions and requirements, the records the ticket names that the brain holds (with the Confluence pages that name its key when it points at documentation), and, when the fix may reach other parts of the project and the graph tools are connected, what the ticket touches and what depends on it. The script labels the ticket it prints as the brain's copy.

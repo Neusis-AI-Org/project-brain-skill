@@ -6,7 +6,7 @@
 Run from the code repository. With gh and git it does SKILL.md's Resolve the brain and the first two steps of Read the
 brain: validates the marker, checks the brain's visibility and owner, resolves `main` once, sparse-clones the tickets
 and rules into a temporary folder (reused at the same commit), opens the ticket by its key (given alone) or finds it by
-its exact title, and prints it and every rule in effect. Read-only. A case it does not handle prints `fallback:`
+its exact title (or the one title that is nearly the same, and says so), and prints it and every rule in effect. Read-only. A case it does not handle prints `fallback:`
 (follow SKILL.md from there) or `stop:` (SKILL.md would stop too). Python 3.8+, standard library only.
 """
 import json
@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+from collections import Counter
 from pathlib import Path
 
 TICKETS = "raw/jira/tickets"
@@ -22,6 +23,7 @@ KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-[0-9]+\b")
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,38}/(?!\.{1,2}$)(?!-)[A-Za-z0-9_.-]{1,100}")
 PLACEHOLDERS = {"your-org/your-project-brain", "owner/project-brain-repo"}
 COMPANY = {"company-instructions.md", "coding-style.md", "compliance.md", "testing.md"}
+CLOSE = 0.8              # the share of words at which the one closest title is opened, and marked as a near match
 BIG = 100_000            # SKILL.md: do not open a file over about 100 KB whole
 NO_ACCESS = re.compile(r"Could not resolve to a Repository|HTTP 40[34]|SAML", re.I)   # gh repo view: 404 or 403
 
@@ -131,6 +133,23 @@ def find(index, query):
     return [r for r in rows if w and words(r[0]) == w]
 
 
+def near(index, query):
+    """The rows whose titles share at least half their words with `query`, closest first, as (share, row); none for a key.
+
+    For a title that was reworded on the way here (a typo corrected, a suffix dropped), which find() cannot match.
+    """
+    q = Counter(words(query))
+    if not q or KEY.fullmatch(query.strip()):
+        return []
+    out = []
+    for r in rows_of(index):
+        w = Counter(words(r[0]))
+        share = 2 * sum((q & w).values()) / (sum(q.values()) + sum(w.values()))
+        if share >= 0.5:
+            out.append((share, r))
+    return sorted(out, key=lambda x: -x[0])
+
+
 def named(index, query):
     """The rows for keys a title mentions, as candidates only: the work's own ticket may not be among them."""
     q = query.strip()
@@ -167,15 +186,23 @@ def main(query):
         hits = [("", f"{key}.md", key)]
     else:
         hits = find(text, query)
+    close = [] if hits else near(text, query)
+    same = [r for share, r in close if share >= CLOSE]
+    why = f"the brain's copy of the ticket at {sha[:7]}; it can lag the live ticket"
+    if not hits and len(same) == 1:
+        hits, why = same, f"no ticket has this exact title; this is the closest, so check that it is the work; {why}"
     if len(hits) == 1:
         f = tickets / hits[0][1]
-        show(f"{TICKETS}/{f.name}", f.read_text(encoding="utf-8", errors="replace"),
-             f"the brain's copy of the ticket at {sha[:7]}; it can lag the live ticket")
+        show(f"{TICKETS}/{f.name}", f.read_text(encoding="utf-8", errors="replace"), why)
     else:
         print(f"\nticket: {len(hits)} match in {TICKETS}/README.md. Search that index in the clone, as Read the brain, "
               "step 1, says")
         for title, file, k in hits[:5]:
             print(f"- {k}: {title} ({file})")
+        if close:
+            print("Closest titles, which may not be the work:")
+            for _, (title, file, k) in close[:5]:
+                print(f"- {k}: {title} ({file})")
         others = [] if hits else named(text, query)
         if others:
             print("Tickets the request names, which may not be the work itself:")
