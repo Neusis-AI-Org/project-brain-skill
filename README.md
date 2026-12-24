@@ -1,11 +1,11 @@
 # Project Brain skill
 
-The `project-brain` agent skill lets a coding agent read a team's Project Brain. A Project Brain is a GitHub repository that holds the team's rules, requirements and decisions, plus copies of its Jira, Confluence, GitHub and code. A code repository points at its brain with a `.project-brain.json` file at its root, and the agent reads the brain with the GitHub CLI.
+The `project-brain` agent skill lets a coding agent read a team's Project Brain. A Project Brain is a GitHub repository that holds the team's rules, requirements and decisions, plus copies of its Jira, Confluence, GitHub and code. A code repository points at its brain with a `.project-brain.json` file at its root, and the agent reads the brain with the GitHub CLI. When the agent has the Project Brain server's tools connected, they are another way to read the brain.
 
 ## Requirements
 
 - GitHub CLI 2.106 or newer (`gh --version`), signed in with `gh auth login`. Version 2.106 fixed two `gh skill` security problems: `gh skill update` could install a skill from another repository that reused the skill's name, and `gh skill install` could print terminal control characters taken from remote skill text.
-- Read access to the brain repository.
+- Read access to the brain repository, or the Project Brain server's tools connected and signed in, which read the brain without the GitHub CLI.
 
 ## Install
 
