@@ -92,7 +92,7 @@ It prints `raw/jira/tickets/README.md:COUNT`, or nothing with exit code 1 when n
 
 ## Pages about a ticket
 
-Do this only when the ticket or the task points at documentation, a design or a decision, or the user asks. Add only `raw/confluence/spaces/SPACE` when you know the space, and the whole Confluence folder otherwise: on the blobless clone, adding a folder downloads every page in it. With no clone yet, clone first (above) and put that folder in the `sparse-checkout set` call. A brain with no Confluence folder adds nothing, and the search then finds nothing.
+Do this only when the ticket or the task points at documentation, a design or a decision, or the user asks. `pb_search` cannot do this exact search, so it stays on the git path. Add only `raw/confluence/spaces/SPACE` when you know the space, and the whole Confluence folder otherwise: on the blobless clone, adding a folder downloads every page in it. With no clone yet, clone first (above) and put that folder in the `sparse-checkout set` call. A brain with no Confluence folder adds nothing, and the search then finds nothing.
 
 ```
 git -C "SCRATCH/pb-REPO-SHA7" sparse-checkout add raw/confluence
