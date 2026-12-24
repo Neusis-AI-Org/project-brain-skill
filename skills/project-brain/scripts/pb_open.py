@@ -6,8 +6,9 @@
 Run from the code repository. With gh and git it does SKILL.md's Resolve the brain and the first two steps of Read the
 brain: validates the marker, checks the brain's visibility and owner, resolves `main` once, sparse-clones the tickets
 and rules into a temporary folder (reused at the same commit), opens the ticket by its key (given alone) or finds it by
-its exact title, and prints it and every rule in effect. Read-only. A case it does not handle prints `fallback:`
-(follow SKILL.md from there) or `stop:` (SKILL.md would stop too). Python 3.8+, standard library only.
+its exact title (else it lists the closest titles and opens none), and prints it and every rule in effect. Read-only.
+A case it does not handle prints `fallback:` (follow SKILL.md from there) or `stop:` (SKILL.md would stop too).
+Python 3.8+, standard library only.
 """
 import json
 import re
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+from collections import Counter
 from pathlib import Path
 
 TICKETS = "raw/jira/tickets"
@@ -131,6 +133,23 @@ def find(index, query):
     return [r for r in rows if w and words(r[0]) == w]
 
 
+def near(index, query):
+    """The rows whose titles share at least half their words with `query`, closest first, as (share, row); none for a key.
+
+    For a title that was reworded on the way here (a typo corrected, a suffix dropped), which find() cannot match.
+    """
+    q = Counter(words(query))
+    if not q or KEY.fullmatch(query.strip()):
+        return []
+    out = []
+    for r in rows_of(index):
+        w = Counter(words(r[0]))
+        share = 2 * sum((q & w).values()) / (sum(q.values()) + sum(w.values()))
+        if share >= 0.5:
+            out.append((share, r))
+    return sorted(out, key=lambda x: -x[0])
+
+
 def named(index, query):
     """The rows for keys a title mentions, as candidates only: the work's own ticket may not be among them."""
     q = query.strip()
@@ -180,6 +199,7 @@ def main(query):
         hits = [("", f"{key}.md", key)]
     else:
         hits = find(text, query)
+    close = [] if hits else near(text, query)     # listed only: a share never opens a ticket
     if len(hits) == 1:
         f = tickets / hits[0][1]
         show(f"{TICKETS}/{f.name}", f.read_text(encoding="utf-8", errors="replace"),
@@ -189,6 +209,10 @@ def main(query):
               "step 1, says")
         for title, file, k in hits[:5]:
             print(f"- {k}: {title} ({file})")
+        if close:
+            print("Closest titles, which may not be the work:")
+            for _, (title, file, k) in close[:5]:
+                print(f"- {k}: {title} ({file})")
         others = [] if hits else named(text, query)
         if others:
             print("Tickets the request names, which may not be the work itself:")

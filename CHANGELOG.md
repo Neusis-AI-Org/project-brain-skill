@@ -2,6 +2,11 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.6.1 - 2026-12-23
+
+- `scripts/pb_open.py` helps find a ticket whose title was reworded on the way. Agents tidy titles: they correct a typo or drop a suffix in parentheses, and the exact-title lookup then found nothing. When no title matches exactly, the script now lists up to five index titles that share at least half their words with the request, closest first, under "Closest titles, which may not be the work". It opens none of them: a sibling ticket can differ from the requested title by one word, so the agent opens the one that is the work. An exact title and a key work as before.
+- Start here asks for the title word for word, typos included, and says that a close title may not be the work.
+
 ## v1.6.0 - 2026-12-23
 
 - `SKILL.md` has a Server tools section (it was Graph tools) that lists four new brain tools of the Project Brain server next to the five graph tools: `pb_open_ticket`, `pb_read`, `pb_search` and `pb_project_card`. The agent looks for them once, by searching tool names for `pb_`.
