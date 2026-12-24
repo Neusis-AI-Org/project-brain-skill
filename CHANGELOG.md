@@ -4,7 +4,8 @@ Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `
 
 ## v1.6.1 - 2026-12-23
 
-- `scripts/pb_open.py` finds a ticket whose title was reworded on the way. Agents tidy titles: they correct a typo or drop a suffix in parentheses, and the exact-title lookup then found nothing. When no title matches exactly, the script now opens the one title that shares at least 80 % of its words and says that it is only the closest; otherwise it lists up to five close titles. An exact title and a key work as before. Start here asks for the title word for word, typos included.
+- `scripts/pb_open.py` helps find a ticket whose title was reworded on the way. Agents tidy titles: they correct a typo or drop a suffix in parentheses, and the exact-title lookup then found nothing. When no title matches exactly, the script now lists up to five index titles that share at least half their words with the request, closest first, under "Closest titles, which may not be the work". It opens none of them: a sibling ticket can differ from the requested title by one word, so the agent opens the one that is the work. An exact title and a key work as before.
+- Start here asks for the title word for word, typos included, and says that a close title may not be the work.
 
 ## v1.6.0 - 2026-12-23
 
