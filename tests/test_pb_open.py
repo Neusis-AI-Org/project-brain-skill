@@ -71,6 +71,23 @@ class Rules(unittest.TestCase):
                 self.assertEqual(P.in_effect(name, f"---\ntitle: x\n{head}\n---\n\n# X\n"), want)
         self.assertFalse(P.in_effect("prd.md", "# X\n\nstatus: finalized\n"))
 
+    def test_frontmatter_is_read_line_by_line(self):
+        fin = "status: finalized"
+        for label, text, want in (
+                ("empty block, then a body with a later rule", f"---\n---\n\n{fin}\n\ntext\n\n---\n\nmore\n", False),
+                ("empty block with CRLF", f"---\r\n---\r\n\r\n{fin}\r\n---\r\n", False),
+                ("---- does not close the block", f"---\n{fin}\n----\nbody\n", False),
+                ("---- stays inside a block a real --- closes", f"---\ntitle: x\n----\n{fin}\n---\nbody\n", True),
+                ("no closing line", f"---\n{fin}\n", False),
+                ("CRLF block", f"---\r\ntitle: x\r\n{fin}\r\n---\r\nbody\r\n", True),
+                ("opening line with trailing text", f"--- x\n{fin}\n---\n", False),
+                ("blank line before the block", f"\n---\n{fin}\n---\n", False),
+                ("empty text", "", False)):
+            with self.subTest(label):
+                self.assertEqual(P.in_effect("prd.md", text), want)
+        self.assertEqual(P.frontmatter("---\n---\nstatus: finalized\n---\n"), [])
+        self.assertTrue(P.in_effect("testing.md", "---\r\ninherited: company\r\n---\r\n"))
+
 
 class Marker(unittest.TestCase):
     def check(self, text):

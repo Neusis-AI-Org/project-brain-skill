@@ -157,10 +157,23 @@ def named(index, query):
     return [r for r in rows_of(index) if r[2] in keys]
 
 
+def frontmatter(text):
+    """The lines of the frontmatter: the first line is exactly `---` and the block ends at the next such line.
+
+    A line that only starts with `---` does not end it. With no closing line there are no frontmatter lines.
+    """
+    rows = re.split(r"\r?\n", text)
+    if rows[0] != "---":
+        return []
+    for i in range(1, len(rows)):
+        if rows[i] == "---":
+            return [x.strip() for x in rows[1:i]]
+    return []
+
+
 def in_effect(name, text):
     """SKILL.md's Rules: `status: finalized` in the frontmatter, or Project Brain's copy of a company file."""
-    head = re.match(r"---\r?\n(.*?)\n---", text, re.S)
-    lines = [x.strip() for x in head[1].splitlines()] if head else []
+    lines = frontmatter(text)
     return "status: finalized" in lines or (name in COMPANY and "inherited: company" in lines)
 
 

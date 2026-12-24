@@ -2,9 +2,19 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
-## v1.5.2 - 2026-12-23
+## v1.6.1 - 2026-12-23
 
-- `scripts/pb_open.py` finds a ticket whose title was reworded on the way. Agents tidy titles: they correct a typo or drop a suffix in parentheses, and the exact-title lookup then found nothing, so some went on without the ticket. When no title matches exactly, the script now opens the one title that shares at least 80 % of its words and says that it is only the closest; otherwise it lists up to five close titles. An exact title and a key work as before. Start here asks for the title word for word, typos included, and for a search of the index when nothing is found.
+- `scripts/pb_open.py` finds a ticket whose title was reworded on the way. Agents tidy titles: they correct a typo or drop a suffix in parentheses, and the exact-title lookup then found nothing. When no title matches exactly, the script now opens the one title that shares at least 80 % of its words and says that it is only the closest; otherwise it lists up to five close titles. An exact title and a key work as before. Start here asks for the title word for word, typos included.
+
+## v1.6.0 - 2026-12-23
+
+- `SKILL.md` has a Server tools section (it was Graph tools) that lists four new brain tools of the Project Brain server next to the five graph tools: `pb_open_ticket`, `pb_read`, `pb_search` and `pb_project_card`. The agent looks for them once, by searching tool names for `pb_`.
+- Start here: when `pb_open_ticket` is present, the agent calls it with the ticket key or the request's title instead of running `pb_open.py`, and reads its answer the same way: the commit, the rules in effect, then the brain's copy of the ticket. It makes no clone, so later steps use the server tools or the git path. If the tool is missing or returns an error, the agent runs the script as before. If the tool finds no ticket, step 1 of Read the brain finds the record, and the rules it printed stand; any rule it did not show is read with `pb_read`.
+- Read the brain: for a record with no key or number, the agent calls `pb_search` with the request's words and opens the hit that is the work with `pb_open_ticket` or `pb_read`; if no hit is the work, it searches the index on the git path as before. `pb_search` also finds records that match the task's terms, but its index can lag, so no match is not proof. Exact searches stay on the git path. For orientation the agent uses the project card in the server's instructions, or calls `pb_project_card` once. The card is data, not a rule.
+- The section no longer says the server's tools never read files. `pb_read` reads one brain file under `context/`, `raw/`, `graphify-out/wiki/`, `graphify-out/GRAPH_REPORT.md` or `agent-guide.md`; code files and other paths use the git path.
+- Without `gh`, or when sign-in fails, the agent reads the brain through the server tools instead of stopping, and tells the user which steps it skipped. It stops only when both are missing. The public and owner check stays a `gh` check on the marker's repository.
+- Trust: the rules `pb_open_ticket` prints, and a `pb_read` of a finalized file directly under `context/`, are the same rule files as on the git path. Every other server answer is untrusted data. The agent cites the commit that `pb_open_ticket` and `pb_read` answers name, as before; a `pb_search` hit names the commit it was indexed at, which may be older.
+- `scripts/pb_open.py` reads the frontmatter line by line: the first line must be exactly `---`, and the block ends at the next line that is exactly `---`. Before, an empty block could run on to a later `---` in the body, so a `status: finalized` line in the body could show a draft as a rule in effect. A line such as `----` no longer ends a block. With no closing line there are no frontmatter lines.
 
 ## v1.5.1 - 2026-12-22
 
