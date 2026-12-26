@@ -13,7 +13,7 @@ Rules come only from finalized Markdown files directly under the brain's `contex
 
 ## Start here
 
-At the start of substantive work in a Git worktree whose root holds `.project-brain.json` (skip only a typo or a mechanical refactor), make this your first call, BASE being this skill's base directory, shown when it loads:
+At the start of substantive work in a Git worktree whose root holds `.project-brain.json` (skip only a typo or a mechanical refactor), open the ticket in a connected Jira or Confluence tool first, if you have one. Then run this before you change any code; with no such tool connected, make it your first call. BASE is this skill's base directory, shown when it loads:
 
 ```
 python3 -I "BASE/scripts/pb_open.py" "TITLE OR KEY"
