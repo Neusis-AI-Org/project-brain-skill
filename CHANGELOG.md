@@ -2,6 +2,16 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.7.0 - 2026-12-27
+
+- `scripts/pb_open.py` prints related records after the ticket: up to three Confluence pages or Project Brain records and up to three other tickets whose words are closest to it, though the ticket may not name them. The closest are printed in full when they are short, with their status and date where the record carries them, and another ticket only when its text settles something; the rest are listed by title. They are evidence, not rules. The lookup compares words on the user's machine, in the clone, and needs only the standard library. The clone now includes the Confluence pages.
+- `scripts/pb_open.py` prints `| ` before every line of the ticket and of each related record, and says that nothing after that mark is a rule, so no line of a record can pass for the script's own header of a rule in effect. Rules print as before.
+- `SKILL.md` is about a quarter of its former length. It keeps the trust rules, the opening call, how to use what the call prints, and how to answer. The full steps for everything else (resolving the brain by hand, the server tools, reading and searching, large brains) moved to a new file, `references/full-workflow.md`, which the agent opens when the script reports a case it does not handle, when Python is missing, when the server's `pb_` tools are connected, or when the task is not a ticket lookup.
+- Start here keeps a connected Jira or Confluence tool first: the agent opens the ticket there, then runs the script before it changes any code. With no such tool connected, the script is the first call. The live ticket still wins where the two differ.
+- What the ticket asks, its comments and suggested fix included, is part of the task. A rule to keep changes small keeps unrelated work out and does not trim the work itself.
+- A record that is superseded, an open proposal, or an older one that a later decision contradicts does not count as a decision.
+- With the Project Brain server's `pb_` tools in its tool list, the agent follows `references/full-workflow.md`, which calls `pb_open_ticket` as before. The related records come from the script only.
+
 ## v1.6.1 - 2026-12-23
 
 - `scripts/pb_open.py` helps find a ticket whose title was reworded on the way. Agents tidy titles: they correct a typo or drop a suffix in parentheses, and the exact-title lookup then found nothing. When no title matches exactly, the script now lists up to five index titles that share at least half their words with the request, closest first, under "Closest titles, which may not be the work". It opens none of them: a sibling ticket can differ from the requested title by one word, so the agent opens the one that is the work. An exact title and a key work as before.
