@@ -119,10 +119,11 @@ class Related(unittest.TestCase):
     def put(self, path, title, text, head=""):
         f = self.brain / path
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(f'---\ntitle: "{title}"\nstatus: current\nupdated_at: "2026-02-03T00:00:00Z"\n{head}---\n\n{text}\n')
+        # as bytes: Windows would write its own code page, and its own line ends
+        f.write_bytes(f'---\ntitle: "{title}"\nstatus: current\nupdated_at: "2026-02-03T00:00:00Z"\n{head}---\n\n{text}\n'.encode("utf-8"))
 
     def out(self):
-        t = (self.brain / "raw/jira/tickets/ABC-1.md").read_text()
+        t = (self.brain / "raw/jira/tickets/ABC-1.md").read_text(encoding="utf-8")
         o = io.StringIO()
         with contextlib.redirect_stdout(o):
             P.related(self.brain, "Refund button charges the card twice", P.body(t), "raw/jira/tickets/ABC-1.md")
