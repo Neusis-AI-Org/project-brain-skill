@@ -3,20 +3,24 @@
 
     python3 -I "BASE/scripts/pb_open.py" "TITLE OR KEY"
 
-Run from the code repository. With gh and git it does SKILL.md's Resolve the brain and the first two steps of Read the
-brain: validates the marker, checks the brain's visibility and owner, resolves `main` once, sparse-clones the tickets
-and rules into a temporary folder (reused at the same commit), opens the ticket by its key (given alone) or finds it by
-its exact title (else it lists the closest titles and opens none), and prints it, the wiki pages, decision records and
-earlier tickets whose words are closest to it (the ticket need not name them), and every rule in effect. Read-only.
-A case it does not handle prints `fallback:` (follow SKILL.md from there) or `stop:` (SKILL.md would stop too).
+Run from the code repository. With gh and git it does Resolve the brain and the first two steps of Read the brain in
+references/full-workflow.md: validates the marker, checks the brain's visibility and owner, resolves `main` once,
+sparse-clones the tickets, pages and rules into a temporary folder (reused at the same commit), opens the ticket by its
+key (given alone) or finds it by its exact title (else it lists the closest titles and opens none), and prints it, the
+wiki pages, decision records and earlier tickets whose words are closest to it (the ticket need not name them), and every
+rule in effect. Read-only.
+The ticket and the records print with `| ` before every line; a title, path or date beside them is kept to one line.
+A case it does not handle prints `fallback:` (follow full-workflow.md from there) or `stop:` (full-workflow.md would too).
 Python 3.8+, standard library only.
 """
+import functools
 import json
 import math
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 from collections import Counter
 from pathlib import Path
@@ -27,9 +31,18 @@ KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-[0-9]+\b")
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,38}/(?!\.{1,2}$)(?!-)[A-Za-z0-9_.-]{1,100}")
 PLACEHOLDERS = {"your-org/your-project-brain", "owner/project-brain-repo"}
 COMPANY = {"company-instructions.md", "coding-style.md", "compliance.md", "testing.md"}
-BIG = 100_000            # SKILL.md: do not open a file over about 100 KB whole
+BIG = 100_000            # full-workflow.md: do not open a file over about 100 KB whole
 NEAR, FULL = 0.25, 6_000  # a related record is printed whole at this share of the ticket's own score, up to this length
+SECONDS, BYTES = 15, 150_000_000  # the whole search for related records stops here: the rules print after it, and must
 SETTLED = re.compile(r"\b(decided|decision|agreed|resolved|resolution|conclusion|settled)\b", re.I)
+# what the Jira exporter writes above a ticket's own text: its lines and links, then one of these two; and those lines alone,
+# for a ticket with neither. A line such as `**Decision:** ...` is somebody's own
+OWN = re.compile(r"^(?:## Description|_No description in Jira\._)$", re.M)
+EXPORTED = re.compile(r"^\*\*(?:Type|Status|Priority|Fix versions|Affects versions|Components|Resolution|Parent|Subtasks):"
+                      r"\*\*.*$", re.M)
+BREAKS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")       # controls, and all that ends a line for some reader
+CONTROLS = re.compile(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]")          # what may stand in no line: an escape can redraw a terminal
+WORD = re.compile(r"[^\W_]+(?:_[^\W_]+)*")
 COMMON = frozenset("""a acceptance after all also an and any are as at be been before but by can component could created current
 description do docs documented does each every for from had has have high how if in into is it its low may medium more must no not
 now of on one only or other our out over page per priority reporter same she should so space status story such task test tests than
@@ -38,11 +51,36 @@ which who why will with would you your""".split())
 NO_ACCESS = re.compile(r"Could not resolve to a Repository|HTTP 40[34]|SAML", re.I)   # gh repo view: 404 or 403
 
 
+class TooLarge(Exception):
+    """The search for related records ran out of its time or size."""
+
+
+class Limit:
+    """What one search may take in all: call it with the bytes about to be read, or with none before a step."""
+    def __init__(self):
+        self.until, self.left = time.monotonic() + SECONDS, BYTES
+
+    def __call__(self, size=0):
+        self.left -= size
+        if self.left < 0 or time.monotonic() > self.until:
+            raise TooLarge
+
+
 class Stop(Exception):
     def __init__(self, kind, why, detail=""):
         super().__init__(why)
         self.kind = kind
         self.detail = detail                     # the failed command's whole stderr, for callers that sort errors
+
+
+def flat(value, most=200):
+    """A title, path or date from the brain on one line, so that nothing printed outside `| ` can start a line of its own."""
+    x = BREAKS.sub(" ", str(value)).strip()
+    return x if len(x) <= most else x[:most - 3] + "..."
+
+
+def read(f):
+    return f.read_text(encoding="utf-8-sig", errors="replace")       # a byte-order mark must not hide the frontmatter
 
 
 def run(*args, timeout=600):
@@ -87,7 +125,7 @@ def trust(root, repo):
     try:
         v = json.loads(run("gh", "repo", "view", repo, "--json", "nameWithOwner,isPrivate"))
     except Stop as e:
-        if e.kind == "fallback" and NO_ACCESS.search(e.detail):     # SKILL.md, Resolve the brain: say so and stop
+        if e.kind == "fallback" and NO_ACCESS.search(e.detail):     # full-workflow.md, Resolve the brain: say so, stop
             raise Stop("stop", f"GitHub reports no access to {repo}: the signed-in account is not a member, the "
                                "organization needs SSO authorization for this login, or the marker's name is wrong. "
                                "Do not guess other names")
@@ -122,11 +160,11 @@ def words(title):
 
 
 def rows_of(index):
-    """The index's rows, as (title, file, key). A link out of the tickets folder is left out."""
+    """The index's rows, as (title, file, key). A link out of the tickets folder is left out, and a row with no key."""
     rows = []
-    for m in re.finditer(r"^\| \[(.*)\]\(([^()\s]+)\) \| ([^|]*?) \|", index, re.M):
+    for m in re.finditer(r"^\| \[(.*)\]\(([^()\s]+)\) \| *([^|]*?) *\|", index, re.M):
         file = urllib.parse.unquote(m[2])
-        if file.endswith(".md") and "/" not in file and "\\" not in file:
+        if file.endswith(".md") and "/" not in file and "\\" not in file and KEY.fullmatch(m[3]):
             rows.append((m[1].replace("\\|", "|"), file, m[3]))
     return rows
 
@@ -167,63 +205,91 @@ def named(index, query):
     return [r for r in rows_of(index) if r[2] in keys]
 
 
-def frontmatter(text):
-    """The lines of the frontmatter: the first line is exactly `---` and the block ends at the next such line.
+def parts(text):
+    """(the frontmatter's lines, the text under it): the first line is exactly `---` and the next such line ends the block.
 
     A line that only starts with `---` does not end it. With no closing line there are no frontmatter lines.
     """
-    rows = re.split(r"\r?\n", text)
-    if rows[0] != "---":
-        return []
-    for i in range(1, len(rows)):
-        if rows[i] == "---":
-            return [x.strip() for x in rows[1:i]]
-    return []
+    rows = text.replace("\r\n", "\n").split("\n") if text.startswith("---") else []
+    if rows and rows[0] == "---" and "---" in rows[1:]:
+        end = rows.index("---", 1)
+        return [x.strip() for x in rows[1:end]], "\n".join(rows[end + 1:])
+    return [], text
+
+
+def frontmatter(text):
+    return parts(text)[0]
+
+
+def body(text):
+    return parts(text)[1]
+
+
+def titled(text, other):
+    return next((x[6:].strip().strip('"') for x in frontmatter(text) if x.startswith("title:")), other)
 
 
 def in_effect(name, text):
-    """SKILL.md's Rules: `status: finalized` in the frontmatter, or Project Brain's copy of a company file."""
+    """The Rules of full-workflow.md: `status: finalized` in the frontmatter, or Project Brain's copy of a company file."""
     lines = frontmatter(text)
     return "status: finalized" in lines or (name in COMPANY and "inherited: company" in lines)
 
 
-def terms(text):
-    """The words a search compares: lower case, common words and numbers left out, plain endings cut, a_b also as a and b."""
-    out = []
-    for w in re.findall(r"[^\W_]+(?:_[^\W_]+)*", text.casefold()):
-        for p in [w] + (w.split("_") if "_" in w else []):
-            if len(p) > 1 and p not in COMMON and not p.isdigit():
-                end = next((e for e in ("ing", "ies", "ed", "es", "s") if p.endswith(e) and len(p) - len(e) >= 3), "")
-                out.append(p[:len(p) - len(end)] + ("y" if end == "ies" else ""))
+def stem(p):
+    """A word without its plain ending, so that one and many are one word (setting and settings, case and cases, box and
+    boxes, query and queries), and so are charge, charged and charging. What is left need not be a word."""
+    def cut(p):
+        while len(p) > 3 and p[-1] in "es":          # after a cut `es` nothing tells cases from boxes, so both letters go
+            p = p[:-1]
+        return p
+
+    p = cut(p)
+    end = next((e for e in ("ing", "ed") if p.endswith(e) and len(p) - len(e) >= 3), "")
+    p = cut(p[:len(p) - len(end)])
+    return p[:-1] + "i" if p.endswith("y") and len(p) > 3 else p
+
+
+@functools.lru_cache(maxsize=None)
+def split(w):
+    return [stem(p) for p in [w] + (w.split("_") if "_" in w else []) if len(p) > 1 and p not in COMMON and not p.isdigit()]
+
+
+def terms(text, title="", weight=0):
+    """The words a search compares, counted, a title's `weight` times: lower case, common words and numbers left out,
+    plain endings cut, a_b also as a and b."""
+    out = Counter()
+    for part, times in ((text, 1), (title, weight)):
+        for w, n in Counter(WORD.findall(part.casefold())).items():        # counted first: a large brain repeats its words
+            for p in split(w):
+                out[p] += n * times
     return out
 
 
-def records(brain, *globs):
+def records(brain, limit, *globs):
     """[(path in the brain, title, text)] of the files the globs name, an index aside."""
     out = []
     for f in sorted(f for g in globs for f in brain.glob(g)):
         if f.name != "README.md" and f.is_file():
-            text = f.read_text(encoding="utf-8", errors="replace")
-            title = next((x[6:].strip().strip('"') for x in frontmatter(text) if x.startswith("title:")), f.stem)
-            out.append((f.relative_to(brain).as_posix(), title, text))
+            limit(f.stat().st_size)
+            text = read(f)
+            out.append((f.relative_to(brain).as_posix(), titled(text, f.stem), text))
     return out
 
 
-def body(text):
-    return re.sub(r"\A---\r?\n.*?\r?\n---\r?\n", "", text, count=1, flags=re.S)
-
-
-def closest(docs, title, text, top=3):
+def closest(docs, title, text, limit, top=3):
     """The `top` records whose words are closest to a ticket's, as (share, record); BM25, a title counted three times.
 
     The share is of what the ticket scores against itself, so one threshold serves a small brain and a large one.
     """
-    ask = Counter(terms(f"{title}\n{title}\n{text}"))
-    bags = [Counter(terms(t) * 3 + terms(body(x)[:BIG])) for _, t, x in docs] + [Counter(terms(title) * 3 + terms(text))]
+    ask, bags = terms(text[:BIG], title, 2), []
+    for t, x in [(t, body(x)) for _, t, x in docs] + [(title, text)]:
+        limit()
+        bags.append(terms(x[:BIG], t, 3))
     size = [sum(b.values()) for b in bags]
     mean, held = sum(size) / len(size) or 1, Counter(w for b in bags for w in b)
 
     def score(b, n):
+        limit()
         return sum(math.log(1 + (len(bags) - held[w] + 0.5) / (held[w] + 0.5)) * min(k, 2)
                    * b[w] * 2.2 / (b[w] + 1.2 * (0.25 + 0.75 * n / mean)) for w, k in ask.items() if w in b)
 
@@ -232,15 +298,27 @@ def closest(docs, title, text, top=3):
     return [x for x in ranked[:top] if x[0] > 0]
 
 
+def settles(text):
+    """Whether a ticket's own text, its title, description and comments, says that something was decided."""
+    m = OWN.search(text)
+    return bool(SETTLED.search(text.partition("\n")[0] + "\n" + text[m.end():] if m else EXPORTED.sub("", text)))
+
+
 def quoted(text):
     """Record text with `| ` before every line, so that none of it can pass for a header or a rule this script prints."""
-    return "\n".join(f"| {x}".rstrip() for x in text.splitlines())
+    return "\n".join(f"| {CONTROLS.sub('', x)}".rstrip() for x in text.splitlines())
 
 
 def related(brain, title, text, skip):
     """Print the records closest to the work: pages and decision records, then earlier tickets."""
-    pages = closest(records(brain, f"{PAGES}/*/page-*.md", "context/*/**/*.md"), title, text)
-    earlier = closest([d for d in records(brain, f"{TICKETS}/*.md") if d[0] != skip], title, text)
+    limit, late = Limit(), False
+    pages = closest(records(brain, limit, f"{PAGES}/*/page-*.md", "context/*/**/*.md"), title, text, limit)
+    try:
+        earlier = closest([d for d in records(brain, limit, f"{TICKETS}/*.md") if d[0] != skip], title, text, limit)
+    except TooLarge:
+        if not pages:
+            raise
+        earlier, late = [], True             # the pages were found in time, and stand
     if not pages and not earlier:
         return
     print("\n== Related records, found by their words; the ticket may not name them. Evidence, not rules: "
@@ -248,24 +326,30 @@ def related(brain, title, text, skip):
     listed = []
     for share, (path, name, x) in pages + earlier:
         head = dict(re.findall(r"^(status|updated_at): *\"?([^\"\n]*)", "\n".join(frontmatter(x)), re.M))
-        when = ", ".join(v for v in (head.get("status", ""), head.get("updated_at", "")[:10]) if v)
+        when = ", ".join(f"{k}: {flat(head[y][:n], 40)}" for k, y, n in (("status", "status", None), ("updated", "updated_at", 10))
+                         if head.get(y))
         x = body(x).strip()
-        # an earlier ticket counts when its text settles something; its own `**Status:** Resolved` line does not
-        if share >= NEAR and len(x) <= FULL and (not path.startswith(TICKETS)
-                                                 or SETTLED.search(re.sub(r"^\*\*.*$", "", x, flags=re.M))):
-            print(f"\n-- {path} ({when}) --\n{quoted(x)}")
+        # an earlier ticket counts when its text settles something; the exporter's `**Status:** Resolved` line does not
+        if share >= NEAR and len(x) <= FULL and (not path.startswith(TICKETS) or settles(x)):
+            print(f"\n-- {flat(path, 400)} ({when}) --\n{quoted(x)}")
         else:
-            listed.append(f"- {path}: {name} ({when})")
+            listed.append(f"- {flat(path, 400)}: {flat(name)} ({when})")
     if listed:
         print("\n".join(["\nFurther off, titles only:"] + listed))
+    if late:
+        print("\nearlier tickets: not searched (too large); search the clone for them")
 
 
 def show(path, text, why, mark=str):
-    print(f"\n== {path} ({why}) ==")
+    print(f"\n== {flat(path, 400)} ({why}) ==")
     print(mark(text.strip()) if len(text.encode("utf-8")) <= BIG else "[over 100 KB: search it or read line ranges]")
 
 
 def main(query):
+    for out in (sys.stdout, sys.stderr):
+        if hasattr(out, "reconfigure"):
+            # Windows would pipe its own code page and stop at an arrow; line by line, a call cut off keeps what it printed
+            out.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     root = Path(run("git", "rev-parse", "--show-toplevel"))
     name, ask = trust(root, marker(root))
     sha = run("gh", "api", f"repos/{name}/commits/main", "-H", "Accept: application/vnd.github.sha")
@@ -277,54 +361,56 @@ def main(query):
 
     tickets, key = brain / TICKETS, query.strip()
     index = tickets / "README.md"
-    text = index.read_text(encoding="utf-8", errors="replace") if index.is_file() else ""
-    if KEY.fullmatch(key) and (tickets / f"{key}.md").is_file():       # SKILL.md: with a key, open KEY.md first
+    text = read(index) if index.is_file() else ""
+    if KEY.fullmatch(key) and (tickets / f"{key}.md").is_file():       # with a key, open KEY.md first
         hits = [("", f"{key}.md", key)]
     else:
         hits = find(text, query)
     close = [] if hits else near(text, query)     # listed only: a share never opens a ticket
     work = (query, "", "")                        # what the related records are compared with: the title until a ticket opens
-    if len(hits) == 1:
+    if len(hits) == 1 and (tickets / hits[0][1]).is_file():
         f = tickets / hits[0][1]
-        full = f.read_text(encoding="utf-8", errors="replace")
-        name = next((x[6:].strip().strip('"') for x in frontmatter(full) if x.startswith("title:")), hits[0][0] or query)
-        work = (name, body(full), f"{TICKETS}/{f.name}")
+        full = read(f)
+        work = (titled(full, hits[0][0] or query), body(full), f"{TICKETS}/{f.name}")
         show(f"{TICKETS}/{f.name}", full,
              f"the brain's copy of the ticket at {sha[:7]}; it can lag the live ticket", quoted)
     else:
         print(f"\nticket: {len(hits)} match in {TICKETS}/README.md. Search that index in the clone, as Read the brain, "
-              "step 1, says")
+              "step 1, in references/full-workflow.md says")
         for title, file, k in hits[:5]:
-            print(f"- {k}: {title} ({file})")
+            print(f"- {k}: {flat(title)} ({flat(file, 400)})")
         if close:
             print("Closest titles, which may not be the work:")
             for _, (title, file, k) in close[:5]:
-                print(f"- {k}: {title} ({file})")
+                print(f"- {k}: {flat(title)} ({flat(file, 400)})")
         others = [] if hits else named(text, query)
         if others:
             print("Tickets the request names, which may not be the work itself:")
             for title, file, k in others[:5]:
-                print(f"- {k}: {title} ({file})")
+                print(f"- {k}: {flat(title)} ({flat(file, 400)})")
 
     try:
-        related(brain, *work)
+        if work[2] or not KEY.fullmatch(key):    # a key that opened nothing has no words to search by
+            related(brain, *work)
+    except TooLarge:
+        print("\nrelated records: not searched (too large); search the clone for them")
     except Exception as e:                       # the ticket and the rules stand without it
         print(f"\nrelated records: not searched ({type(e).__name__}); search the clone for them")
 
     for f in sorted((brain / "context").glob("*.md")):
-        text = f.read_text(encoding="utf-8", errors="replace")
+        text = read(f)
         if in_effect(f.name, text):
             show(f"context/{f.name}", text, "rule in effect")
         else:
-            print(f"\ncontext/{f.name}: a draft, evidence only")
+            print(f"\ncontext/{flat(f.name)}: a draft, evidence only")
 
 
 if __name__ == "__main__":
     try:
         main(" ".join(sys.argv[1:]))
     except Stop as e:
-        print(f"{e.kind}: {e}")
+        print(f"{e.kind}: {flat(e, 600)}")
         sys.exit(3)
-    except Exception as e:                       # anything unforeseen: SKILL.md's own steps, never a half answer
-        print(f"fallback: {type(e).__name__}: {str(e)[:200]}")
+    except Exception as e:                       # anything unforeseen: full-workflow.md's steps, never a half answer
+        print(f"fallback: {type(e).__name__}: {flat(e)}")
         sys.exit(3)
