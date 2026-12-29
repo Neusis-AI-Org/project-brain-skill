@@ -2,6 +2,14 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.7.1 - 2026-12-29
+
+- With a `pb_` server tool such as `pb_open_ticket` in the tool list, Start here sends the agent to `references/full-workflow.md`, which calls `pb_open_ticket` first, instead of running the script. In v1.7.0 such an agent ran the script and then `pb_open_ticket`; v1.6.1 called `pb_open_ticket` first too.
+- `scripts/pb_open.py` prints the ticket and the rules in effect before it checks out the Confluence pages and searches for related records, so a slow page download on a large brain, or a shell that cuts the call off, no longer loses the ticket and the rules. A clone at the same commit keeps its pages, and a page checkout that was cut off runs again on the next call.
+- A ticket the script showed or listed, the work or a candidate for it, is never printed again as a related record.
+- The cache of compared words has a size, so memory no longer grows with the brain's vocabulary.
+- The title argument holds no percent sign either, which Windows `cmd` expands; the agent puts a space in place of each of these characters. The lookup compares words, so no match changes.
+
 ## v1.7.0 - 2026-12-27
 
 - `scripts/pb_open.py` prints related records after the ticket: up to three Confluence pages or Project Brain records and up to three other tickets whose words are closest to it, though the ticket may not name them. The closest are printed in full when they are short, with their status and date where the record carries them, and another ticket only when its text settles something; the rest are listed by title. They are evidence, not rules. The lookup compares words on the user's machine, in the clone, and needs only the standard library. The clone now includes the Confluence pages.
