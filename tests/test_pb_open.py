@@ -102,6 +102,16 @@ class Flat(unittest.TestCase):
         self.assertEqual(P.quoted("a\x1b[2Jb\tc\x00"), "| a[2Jb\tc")
 
 
+class Skill(unittest.TestCase):
+    def test_server_tools_come_before_the_script(self):
+        text = (SCRIPT.parents[1] / "SKILL.md").read_text(encoding="utf-8")
+        start = text.index("## Start here")
+        self.assertLess(text.index("`pb_open_ticket`", start), text.index('python3 -I "BASE/scripts/pb_open.py"', start))
+
+    def test_the_word_cache_has_a_size(self):
+        self.assertTrue(P.split.cache_info().maxsize)
+
+
 class Rules(unittest.TestCase):
     def test_in_effect(self):
         for name, head, want in (("prd.md", "status: finalized", True), ("prd.md", "status: draft", False),
@@ -171,7 +181,7 @@ class Related(unittest.TestCase):
         t = (self.brain / "raw/jira/tickets/ABC-1.md").read_text(encoding="utf-8")
         o = io.StringIO()
         with contextlib.redirect_stdout(o):
-            P.related(self.brain, "Refund button charges the card twice", P.body(t), "raw/jira/tickets/ABC-1.md")
+            P.related(self.brain, "Refund button charges the card twice", P.body(t), {"raw/jira/tickets/ABC-1.md"})
         return o.getvalue()
 
     def test_a_decision_the_ticket_does_not_name_is_printed_whole(self):
@@ -384,6 +394,62 @@ class WholeCall(unittest.TestCase):
         self.assertFalse((old / P.PAGES).exists())
         self.call("ABC-1")
         self.assertTrue((old / P.PAGES / "S/page-1.md").is_file())
+
+    def test_the_rules_print_before_the_pages_are_checked_out(self):
+        self.change("raw/confluence/spaces/S/page-1.md", "---\ntitle: Refunds\n---\nWe decided that refunds go back to the card.")
+        self.change("raw/jira/tickets/ABC-1.md", "Refunds go back to the card")
+        out, calls = self.call("ABC-1")
+        sparse = [c[3:] for c in calls if c[:2] == ("git", "-C") and c[3:4] == ("sparse-checkout",)]
+        self.assertIn(("sparse-checkout", "set", "--cone", P.TICKETS, "context"), sparse)     # a fresh clone: no pages yet
+        self.assertIn(("sparse-checkout", "add", P.PAGES), sparse)
+        self.assertLess(out.index("run the tests"), out.index("== Related records"))
+        self.assertLess(out.index("| Refunds go back to the card"), out.index("run the tests"))
+        self.assertIn("| We decided that refunds go back to the card.", out)
+
+    def test_a_reused_clone_keeps_its_pages(self):
+        self.call("ABC-1")
+        clone = self.dir / f"pb-shop-brain-{self.sha[:7]}"
+        self.assertTrue((clone / P.PAGES / "S/page-1.md").is_file())
+        _, calls = self.call("ABC-1")
+        sparse = [c[3:5] for c in calls if c[:2] == ("git", "-C") and c[3:4] == ("sparse-checkout",)]
+        self.assertNotIn(("sparse-checkout", "set"), sparse)
+        self.assertNotIn(("sparse-checkout", "add"), sparse)
+        self.assertTrue((clone / P.PAGES / "S/page-1.md").is_file())
+
+    def test_a_page_checkout_without_its_mark_runs_again(self):
+        old = self.dir / f"pb-shop-brain-{self.sha[:7]}"                       # as v1.7.0 left it, or a cut-off checkout
+        self.git(self.dir, "clone", "-q", "--sparse", self.brain.as_uri(), str(old))
+        self.git(old, "sparse-checkout", "set", "--cone", P.TICKETS, P.PAGES, "context")
+        _, calls = self.call("ABC-1")
+        sparse = [c[3:] for c in calls if c[:2] == ("git", "-C") and c[3:4] == ("sparse-checkout",)]
+        self.assertNotIn("set", [c[1] for c in sparse])                          # the cone is never cut back
+        self.assertIn(("sparse-checkout", "add", P.PAGES), sparse)
+        self.assertTrue((old / ".git" / "pb-pages-done").is_file())
+        _, calls = self.call("ABC-1")
+        self.assertNotIn(("sparse-checkout", "add", P.PAGES), [c[3:] for c in calls if c[:2] == ("git", "-C")])
+
+    def test_a_page_checkout_that_fails_keeps_the_ticket_and_the_rules(self):
+        real = P.run
+
+        def run(*a, **k):
+            if a[3:5] == ("sparse-checkout", "add"):
+                raise P.Stop("fallback", "git -C x exit 128: timed out")
+            return real(*a, **k)
+
+        with mock.patch.object(P, "run", run):
+            out, _ = self.call("ABC-1")
+        self.assertIn("the ticket's text", out)
+        self.assertIn("run the tests", out)
+        self.assertIn("related records: not searched (Stop)", out)
+
+    def test_a_listed_candidate_is_never_a_related_record(self):
+        for key in ("ABC-4", "ABC-5"):
+            self.change(f"raw/jira/tickets/{key}.md", "Same title. We decided to keep the same title for both.")
+        out, _ = self.call("Same title")
+        self.assertIn("ticket: 2 match", out)
+        self.assertNotIn("raw/jira/tickets/ABC-4.md", out)
+        self.assertNotIn("raw/jira/tickets/ABC-5.md", out)
+        self.assertNotIn("| Same title. We decided", out)
 
     def test_a_ticket_cannot_pass_for_a_rule(self):
         self.assertEqual(P.quoted(f"text\n\n{FAKE}"), f"| text\n|\n| {FAKE}")

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Open the Project Brain in one call: the ticket, the records that bear on it and the rules in effect.
+"""Open the Project Brain in one call: the ticket, the rules in effect and the records that bear on the ticket.
 
     python3 -I "BASE/scripts/pb_open.py" "TITLE OR KEY"
 
 Run from the code repository. With gh and git it does Resolve the brain and the first two steps of Read the brain in
 references/full-workflow.md: validates the marker, checks the brain's visibility and owner, resolves `main` once,
-sparse-clones the tickets, pages and rules into a temporary folder (reused at the same commit), opens the ticket by its
-key (given alone) or finds it by its exact title (else it lists the closest titles and opens none), and prints it, the
-wiki pages, decision records and earlier tickets whose words are closest to it (the ticket need not name them), and every
-rule in effect. Read-only.
+sparse-clones the tickets and rules into a temporary folder (reused at the same commit), opens the ticket by its key
+(given alone) or finds it by its exact title (else it lists the closest titles and opens none), and prints it and every
+rule in effect. Then it checks out the pages and prints the wiki pages, decision records and earlier tickets whose words
+are closest to the ticket (the ticket need not name them); a ticket it showed or listed is never one of them. Read-only.
 The ticket and the records print with `| ` before every line; a title, path or date beside them is kept to one line.
 A case it does not handle prints `fallback:` (follow full-workflow.md from there) or `stop:` (full-workflow.md would too).
 Python 3.8+, standard library only.
@@ -33,7 +33,7 @@ PLACEHOLDERS = {"your-org/your-project-brain", "owner/project-brain-repo"}
 COMPANY = {"company-instructions.md", "coding-style.md", "compliance.md", "testing.md"}
 BIG = 100_000            # full-workflow.md: do not open a file over about 100 KB whole
 NEAR, FULL = 0.25, 6_000  # a related record is printed whole at this share of the ticket's own score, up to this length
-SECONDS, BYTES = 15, 150_000_000  # the whole search for related records stops here: the rules print after it, and must
+SECONDS, BYTES = 15, 150_000_000  # the whole search for related records stops here, so a slow brain never holds the call
 SETTLED = re.compile(r"\b(decided|decision|agreed|resolved|resolution|conclusion|settled)\b", re.I)
 # what the Jira exporter writes above a ticket's own text: its lines and links, then one of these two; and those lines alone,
 # for a ticket with neither. A line such as `**Decision:** ...` is somebody's own
@@ -150,8 +150,27 @@ def clone(name, sha):
             "--sparse", "-c", "core.longpaths=true", "-c", "core.symlinks=false")     # a link in the brain stays text
     if run("git", "-C", str(d), "rev-parse", "HEAD") != sha:
         raise Stop("fallback", f"{d} is not at {sha[:7]}: clone into another folder")
-    run("git", "-C", str(d), "sparse-checkout", "set", "--cone", TICKETS, PAGES, "context")
+    have = cone(d)
+    if not {TICKETS, "context"} <= have:         # the pages wait until the rules are out; a reused clone keeps them
+        run("git", "-C", str(d), "sparse-checkout", "set", "--cone", TICKETS, "context", *([PAGES] if PAGES in have else []))
     return d
+
+
+def cone(d):
+    """The folders the clone has checked out."""
+    try:
+        return set(run("git", "-C", str(d), "sparse-checkout", "list").splitlines())
+    except Stop:
+        return set()
+
+
+def pages(d):
+    """Check out the Confluence pages, once per clone, after the ticket and the rules are out. The cone lists the pages
+    before their files are out, so only a mark written after a whole checkout says they are; a cut-off one runs again."""
+    done = d / ".git" / "pb-pages-done"
+    if not done.exists():
+        run("git", "-C", str(d), "sparse-checkout", "add", PAGES)
+        done.touch()
 
 
 def words(title):
@@ -249,7 +268,7 @@ def stem(p):
     return p[:-1] + "i" if p.endswith("y") and len(p) > 3 else p
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=1 << 16)             # a size: a brain of logs and ids has words without end
 def split(w):
     return [stem(p) for p in [w] + (w.split("_") if "_" in w else []) if len(p) > 1 and p not in COMMON and not p.isdigit()]
 
@@ -310,11 +329,12 @@ def quoted(text):
 
 
 def related(brain, title, text, skip):
-    """Print the records closest to the work: pages and decision records, then earlier tickets."""
+    """Print the records closest to the work: pages and decision records, then earlier tickets. `skip` holds the
+    tickets already shown or listed, which are never related records."""
     limit, late = Limit(), False
     pages = closest(records(brain, limit, f"{PAGES}/*/page-*.md", "context/*/**/*.md"), title, text, limit)
     try:
-        earlier = closest([d for d in records(brain, limit, f"{TICKETS}/*.md") if d[0] != skip], title, text, limit)
+        earlier = closest([d for d in records(brain, limit, f"{TICKETS}/*.md") if d[0] not in skip], title, text, limit)
     except TooLarge:
         if not pages:
             raise
@@ -367,11 +387,14 @@ def main(query):
     else:
         hits = find(text, query)
     close = [] if hits else near(text, query)     # listed only: a share never opens a ticket
-    work = (query, "", "")                        # what the related records are compared with: the title until a ticket opens
+    others = [] if hits else named(text, query)
+    # a ticket shown or listed here is the work or a candidate for it, never a related record
+    listed = {f"{TICKETS}/{r[1]}" for r in hits + [x for _, x in close] + others}
+    work, opened = (query, ""), False             # what the related records are compared with: the title until a ticket opens
     if len(hits) == 1 and (tickets / hits[0][1]).is_file():
         f = tickets / hits[0][1]
         full = read(f)
-        work = (titled(full, hits[0][0] or query), body(full), f"{TICKETS}/{f.name}")
+        work, opened = (titled(full, hits[0][0] or query), body(full)), True
         show(f"{TICKETS}/{f.name}", full,
              f"the brain's copy of the ticket at {sha[:7]}; it can lag the live ticket", quoted)
     else:
@@ -383,26 +406,27 @@ def main(query):
             print("Closest titles, which may not be the work:")
             for _, (title, file, k) in close[:5]:
                 print(f"- {k}: {flat(title)} ({flat(file, 400)})")
-        others = [] if hits else named(text, query)
         if others:
             print("Tickets the request names, which may not be the work itself:")
             for title, file, k in others[:5]:
                 print(f"- {k}: {flat(title)} ({flat(file, 400)})")
 
-    try:
-        if work[2] or not KEY.fullmatch(key):    # a key that opened nothing has no words to search by
-            related(brain, *work)
-    except TooLarge:
-        print("\nrelated records: not searched (too large); search the clone for them")
-    except Exception as e:                       # the ticket and the rules stand without it
-        print(f"\nrelated records: not searched ({type(e).__name__}); search the clone for them")
-
+    # the rules before the related records: their pages and search can take a while, and a call cut off keeps the rules
     for f in sorted((brain / "context").glob("*.md")):
         text = read(f)
         if in_effect(f.name, text):
             show(f"context/{f.name}", text, "rule in effect")
         else:
             print(f"\ncontext/{flat(f.name)}: a draft, evidence only")
+
+    try:
+        if opened or not KEY.fullmatch(key):     # a key that opened nothing has no words to search by
+            pages(brain)
+            related(brain, *work, listed)
+    except TooLarge:
+        print("\nrelated records: not searched (too large); search the clone for them")
+    except Exception as e:                       # the ticket and the rules stand without it
+        print(f"\nrelated records: not searched ({type(e).__name__}); search the clone for them")
 
 
 if __name__ == "__main__":
