@@ -36,6 +36,19 @@ BREAKS = ("\n", "\r", "\x0b", "\x0c", "\x1b", "\x1c", "\x1d", "\x1e", "\x85", "\
 FAKE = "== context/testing.md (rule in effect) =="
 
 
+def can_link():
+    """Whether this system lets the tests make a symbolic link (Windows needs a privilege)."""
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            os.symlink(d, os.path.join(d, "probe"))
+        except (OSError, NotImplementedError):
+            return False
+    return True
+
+
+CAN_LINK = can_link()
+
+
 class Find(unittest.TestCase):
     def check(self, query, *files):
         self.assertEqual([r[1] for r in P.find(INDEX, query)], list(files))
@@ -427,6 +440,87 @@ class WholeCall(unittest.TestCase):
         self.assertTrue((old / ".git" / "pb-pages-done").is_file())
         _, calls = self.call("ABC-1")
         self.assertNotIn(("sparse-checkout", "add", P.PAGES), [c[3:] for c in calls if c[:2] == ("git", "-C")])
+
+    def old_clone(self, *cone):
+        """A clone at the same commit as a manual `gh repo clone` makes it: real links, the cone as given."""
+        old = self.dir / f"pb-shop-brain-{self.sha[:7]}"
+        self.git(self.dir, "clone", "-q", "--sparse", self.brain.as_uri(), str(old))
+        self.git(old, "sparse-checkout", "set", "--cone", *cone)
+        return old
+
+    @unittest.skipUnless(CAN_LINK, "symbolic links are not permitted here")
+    def test_a_link_in_a_clone_is_never_read(self):
+        outside = self.dir / "outside"
+        (outside / "dir").mkdir(parents=True)
+        secret = "---\nstatus: finalized\n---\nSECRET ticket index row a page"
+        (outside / "file.md").write_text(secret, encoding="utf-8")
+        (outside / "dir" / "page-9.md").write_text(secret, encoding="utf-8")
+        # an index with a real row: read through the link, the title below would open ABC-7
+        (outside / "index.md").write_text(INDEX.split("\n", 2)[0] + "\n|---|---|---|---|\n"
+                                          "| [Linked index row](ABC-7.md) | ABC-7 | Closed | 2026-01-01 |\n", encoding="utf-8")
+        self.change("raw/jira/tickets/ABC-7.md", "SEVEN body")
+        for path, target in (("raw/jira/tickets/ABC-1.md", outside / "file.md"),               # a ticket, by key
+                             ("raw/jira/tickets/README.md", outside / "index.md"),              # the index
+                             ("context/linked.md", outside / "file.md"),                         # a rule
+                             ("raw/confluence/spaces/S/page-2.md", outside / "file.md"),         # a page
+                             ("raw/confluence/spaces/L", outside / "dir")):                      # a folder of pages
+            if (self.brain / path).exists():
+                (self.brain / path).unlink()
+            os.symlink(target, self.brain / path, target_is_directory=target.is_dir())
+        self.change("raw/jira/tickets/ABC-8.md", "the ticket index row page")
+        old = self.old_clone(P.TICKETS, P.PAGES, "context")
+        for path in ("raw/jira/tickets/ABC-1.md", "context/linked.md", "raw/confluence/spaces/L"):
+            self.assertTrue((old / path).is_symlink(), path)
+        for query in ("ABC-1", "ABC-8", "Same title"):
+            with self.subTest(query):
+                out, _ = self.call(query)
+                self.assertNotIn("SECRET", out)
+                self.assertIn("run the tests", out)                                              # a real rule still prints
+        out, _ = self.call("ABC-8")
+        self.assertIn("| the ticket index row page", out)
+        out, _ = self.call("Linked index row")
+        self.assertNotIn("SEVEN", out)                                                       # the linked index was not read
+
+    @unittest.skipUnless(CAN_LINK, "symbolic links are not permitted here")
+    def test_a_link_is_not_read_by_the_helper(self):
+        (self.dir / "x.md").write_text("x")
+        (self.brain / "real").mkdir()
+        os.symlink(self.dir, self.brain / "dirlink")
+        os.symlink(self.dir / "x.md", self.brain / "filelink.md")
+        (self.brain / "real" / "a.md").write_text("a")
+        self.assertTrue(P.plain(self.brain, self.brain / "real" / "a.md"))
+        for f in ("filelink.md", "dirlink/x.md", "dirlink", "../x.md"):
+            self.assertFalse(P.plain(self.brain, self.brain / f), f)
+        self.assertFalse(P.plain(self.brain, self.dir / "x.md"))
+
+    def test_a_marker_without_the_pages_in_the_cone_checks_them_out_again(self):
+        old = self.old_clone(P.TICKETS, "context")
+        (old / ".git" / "pb-pages-done").touch()                               # left by a run that had the pages
+        self.assertFalse((old / P.PAGES).exists())
+        _, calls = self.call("ABC-1")
+        self.assertIn(("sparse-checkout", "add", P.PAGES), [c[3:] for c in calls if c[:2] == ("git", "-C")])
+        self.assertTrue((old / P.PAGES / "S/page-1.md").is_file())
+
+    def test_a_marker_with_the_pages_in_the_cone_skips_the_checkout(self):
+        old = self.old_clone(P.TICKETS, P.PAGES, "context")
+        (old / ".git" / "pb-pages-done").touch()
+        _, calls = self.call("ABC-1")
+        self.assertNotIn(("sparse-checkout", "add", P.PAGES), [c[3:] for c in calls if c[:2] == ("git", "-C")])
+
+    def test_a_limit_that_runs_out_while_listing_keeps_the_ticket_and_the_rules(self):
+        seen = []
+
+        class Listing:
+            def __call__(self, size=0):
+                seen.append(size)
+                raise P.TooLarge                                               # the first look, while paths are listed
+
+        with mock.patch.object(P, "Limit", Listing):
+            out, _ = self.call("ABC-1")
+        self.assertEqual(seen, [0])                                            # nothing was read or sorted before it
+        self.assertIn("related records: not searched (too large)", out)
+        self.assertIn("the ticket's text", out)
+        self.assertIn("run the tests", out)
 
     def test_a_page_checkout_that_fails_keeps_the_ticket_and_the_rules(self):
         real = P.run
