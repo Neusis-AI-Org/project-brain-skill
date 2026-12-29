@@ -8,7 +8,8 @@ references/full-workflow.md: validates the marker, checks the brain's visibility
 sparse-clones the tickets and rules into a temporary folder (reused at the same commit), opens the ticket by its key
 (given alone) or finds it by its exact title (else it lists the closest titles and opens none), and prints it and every
 rule in effect. Then it checks out the pages and prints the wiki pages, decision records and earlier tickets whose words
-are closest to the ticket (the ticket need not name them); a ticket it showed or listed is never one of them. Read-only.
+are closest to the ticket (the ticket need not name them); a ticket it showed or listed is never one of them. Read-only;
+a link in the clone, or a path through one, is never read.
 The ticket and the records print with `| ` before every line; a title, path or date beside them is kept to one line.
 A case it does not handle prints `fallback:` (follow full-workflow.md from there) or `stop:` (full-workflow.md would too).
 Python 3.8+, standard library only.
@@ -77,6 +78,26 @@ def flat(value, most=200):
     """A title, path or date from the brain on one line, so that nothing printed outside `| ` can start a line of its own."""
     x = BREAKS.sub(" ", str(value)).strip()
     return x if len(x) <= most else x[:most - 3] + "..."
+
+
+def plain(brain, f):
+    """Whether `f` is a path the script may inspect: no part of it below the clone is a link, and it stays inside the clone.
+    A clone made without core.symlinks=false holds real links, and a glob may walk through a linked folder, so each part
+    is checked, not the file alone; the resolve covers a Windows junction."""
+    try:
+        p = brain
+        for part in f.relative_to(brain).parts:
+            p = p / part
+            if p.is_symlink():
+                return False
+        f.resolve().relative_to(brain.resolve())
+    except (ValueError, OSError, RuntimeError):
+        return False
+    return True
+
+
+def readable(brain, f):
+    return plain(brain, f) and f.is_file()       # a link, or a path through one, is no file of the brain
 
 
 def read(f):
@@ -166,9 +187,10 @@ def cone(d):
 
 def pages(d):
     """Check out the Confluence pages, once per clone, after the ticket and the rules are out. The cone lists the pages
-    before their files are out, so only a mark written after a whole checkout says they are; a cut-off one runs again."""
+    before their files are out, so only a mark written after a whole checkout says they are; a cut-off one runs again.
+    A mark with the pages gone from the cone (a later `set`) says nothing, so the checkout runs again."""
     done = d / ".git" / "pb-pages-done"
-    if not done.exists():
+    if not (done.exists() and PAGES in cone(d)):
         run("git", "-C", str(d), "sparse-checkout", "add", PAGES)
         done.touch()
 
@@ -285,10 +307,15 @@ def terms(text, title="", weight=0):
 
 
 def records(brain, limit, *globs):
-    """[(path in the brain, title, text)] of the files the globs name, an index aside."""
+    """[(path in the brain, title, text)] of the files the globs name, an index aside. A link is not read."""
+    paths = []
+    for g in globs:
+        for f in brain.glob(g):
+            limit()                  # while listing: a huge or slow tree must stop at the budget, not after it
+            paths.append(f)
     out = []
-    for f in sorted(f for g in globs for f in brain.glob(g)):
-        if f.name != "README.md" and f.is_file():
+    for f in sorted(paths):          # sorted after collecting, so the order stays the same
+        if f.name != "README.md" and readable(brain, f):
             limit(f.stat().st_size)
             text = read(f)
             out.append((f.relative_to(brain).as_posix(), titled(text, f.stem), text))
@@ -381,8 +408,8 @@ def main(query):
 
     tickets, key = brain / TICKETS, query.strip()
     index = tickets / "README.md"
-    text = read(index) if index.is_file() else ""
-    if KEY.fullmatch(key) and (tickets / f"{key}.md").is_file():       # with a key, open KEY.md first
+    text = read(index) if readable(brain, index) else ""
+    if KEY.fullmatch(key) and readable(brain, tickets / f"{key}.md"):     # with a key, open KEY.md first
         hits = [("", f"{key}.md", key)]
     else:
         hits = find(text, query)
@@ -391,7 +418,7 @@ def main(query):
     # a ticket shown or listed here is the work or a candidate for it, never a related record
     listed = {f"{TICKETS}/{r[1]}" for r in hits + [x for _, x in close] + others}
     work, opened = (query, ""), False             # what the related records are compared with: the title until a ticket opens
-    if len(hits) == 1 and (tickets / hits[0][1]).is_file():
+    if len(hits) == 1 and readable(brain, tickets / hits[0][1]):
         f = tickets / hits[0][1]
         full = read(f)
         work, opened = (titled(full, hits[0][0] or query), body(full)), True
@@ -413,6 +440,8 @@ def main(query):
 
     # the rules before the related records: their pages and search can take a while, and a call cut off keeps the rules
     for f in sorted((brain / "context").glob("*.md")):
+        if not readable(brain, f):               # a rule that is a link is not a rule
+            continue
         text = read(f)
         if in_effect(f.name, text):
             show(f"context/{f.name}", text, "rule in effect")

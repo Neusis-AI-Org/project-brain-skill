@@ -51,8 +51,10 @@ Clone into `SCRATCH/pb-REPO-SHA7`. SCRATCH is the temporary folder your shell to
 Sparse cone mode needs git 2.35 or newer (check `git --version`). On older git, do a plain shallow clone instead and drop `--filter=blob:none --sparse` and the sparse-checkout steps; a small brain is fine that way.
 
 ```
-gh repo clone OWNER/REPO "SCRATCH/pb-REPO-SHA7" -- --depth 1 --branch main --filter=blob:none --sparse -c core.longpaths=true
+gh repo clone OWNER/REPO "SCRATCH/pb-REPO-SHA7" -- --depth 1 --branch main --filter=blob:none --sparse -c core.longpaths=true -c core.symlinks=false
 ```
+
+`core.symlinks=false` keeps a link committed to the brain as a small text file, so nothing that reads the clone follows it out.
 
 Then check out the folders you need first: for the record of the work, its index folder, such as `raw/jira/tickets`, and `context` for the rules, in one call.
 

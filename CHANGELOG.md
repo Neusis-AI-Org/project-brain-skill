@@ -2,6 +2,13 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.7.2 - 2026-12-29
+
+- `scripts/pb_open.py` reads no symbolic link in the brain's clone, no file under a linked folder and nothing outside the clone: no ticket, ticket index, rule under `context/`, page or record. A skipped file prints nothing, so a link committed to a brain can no longer make the script print a file from the user's machine. The script's own clone never held links, but a clone made by hand with the command in `references/access-and-search.md` could, and the script reuses a clone at the same commit.
+- The commands that clone a brain by hand, in `references/access-and-search.md` and `references/full-workflow.md`, now pass `-c core.symlinks=false`, so a link stays a small text file there too.
+- `scripts/pb_open.py` skips the page checkout only when the clone has the pages in its sparse checkout as well as the mark of an earlier checkout. A clone whose pages were removed from its sparse checkout gets them again, so related records still include the pages.
+- The search for related records now checks its time and size limit while it lists the files, so a very large or slow tree stops at `related records: not searched (too large)` in time, and the ticket and the rules still print.
+
 ## v1.7.1 - 2026-12-29
 
 - With a `pb_` server tool such as `pb_open_ticket` in the tool list, Start here sends the agent to `references/full-workflow.md`, which calls `pb_open_ticket` first, instead of running the script. In v1.7.0 such an agent ran the script and then `pb_open_ticket`; v1.6.1 called `pb_open_ticket` first too.
