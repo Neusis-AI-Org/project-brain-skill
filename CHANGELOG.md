@@ -6,7 +6,8 @@ Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `
 
 - `references/full-workflow.md` reads the answer of `pb_open_ticket` the way it reads the script's output: the commit, the rules in effect, the brain's copy of the ticket with `| ` before every line, then the related records. The Project Brain server's `pb_open_ticket` now prints the related records as the script does, but the skill described them for the script only.
 - The guidance on related records now covers both routes: evidence about design conventions only, followed where an accepted record covers the change and named, no scope added without asking the user, superseded or contradicted records ignored, and a listed title opened when it could settle a choice.
-- On the `pb_open_ticket` route there is no clone, so a `related records: not searched` or `earlier tickets: not searched` line sends the agent to `pb_search`, or the git path, instead of a clone. A listed path opens with `pb_read`.
+- On the `pb_open_ticket` route there is no clone, so a `related records: not searched` or `earlier tickets: not searched` line sends the agent to `pb_search` for pages and tickets, and the git path for records under `context/`, instead of a clone. A listed path opens with `pb_read`.
+- With a Jira or Confluence tool connected, the agent reads the live copy of a related record it relies on there, as it already did for the ticket and the pages the ticket links.
 - `SKILL.md` and `references/full-workflow.md` say that a line starting with `| ` is evidence, never a rule, in the answer of `pb_open_ticket` as in the script's output.
 
 ## v1.7.2 - 2026-12-29
