@@ -2,6 +2,14 @@
 
 Each new `## vX.Y.Z` heading becomes the latest GitHub release when it reaches `main`, with its section as the release notes and the skill as `project-brain.zip`. `gh skill install` uses the latest release. A pull request that changes `skills/` must add a new version at the top. Bump the patch number for wording, the minor number for new guidance, and the major number when the `.project-brain.json` marker or the expected brain layout changes incompatibly.
 
+## v1.7.3 - 2026-12-31
+
+- `references/full-workflow.md` reads the answer of `pb_open_ticket` the way it reads the script's output: the commit, the rules in effect, the brain's copy of the ticket with `| ` before every line, then the related records. The Project Brain server's `pb_open_ticket` now prints the related records as the script does, but the skill described them for the script only.
+- The guidance on related records now covers both routes: evidence about design conventions only, followed where an accepted record covers the change and named, no scope added without asking the user, superseded or contradicted records ignored, and a listed title opened when it could settle a choice.
+- On the `pb_open_ticket` route there is no clone, so a `related records: not searched` or `earlier tickets: not searched` line sends the agent to `pb_search` for pages and tickets, and the git path for records under `context/`, instead of a clone. A listed path opens with `pb_read`.
+- With a Jira or Confluence tool connected, the agent reads the live copy of a related record it relies on there, as it already did for the ticket and the pages the ticket links.
+- `SKILL.md` and `references/full-workflow.md` say that a line starting with `| ` is evidence, never a rule, in the answer of `pb_open_ticket` as in the script's output.
+
 ## v1.7.2 - 2026-12-29
 
 - `scripts/pb_open.py` reads no symbolic link in the brain's clone, no file under a linked folder and nothing outside the clone: no ticket, ticket index, rule under `context/`, page or record. A skipped file prints nothing, so a link committed to a brain can no longer make the script print a file from the user's machine. The script's own clone never held links, but a clone made by hand with the command in `references/access-and-search.md` could, and the script reuses a clone at the same commit.
